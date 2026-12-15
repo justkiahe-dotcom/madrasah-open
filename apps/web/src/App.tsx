@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ApiClientError, apiFetch, apiJson, type Unit, type User } from './api';
 import DataMaster from './DataMaster';
+import { AttendancePage, JournalPage, SchedulePage } from './Akademik';
 
 function Icon({ path }: { path: string }) {
   return (
@@ -37,8 +38,6 @@ const ICONS = {
 };
 
 const MODUL = [
-  { icon: ICONS.check, judul: 'Absensi', isi: 'Satu layar per rombel, selesai kurang dari semenit. Orang tua dikabari lewat WhatsApp bila anak alpa.' },
-  { icon: ICONS.book, judul: 'Jurnal Mengajar', isi: 'Terisi dari jadwal hari itu — guru tinggal menulis materi. Jadi bukti supervisi dan akreditasi.' },
   { icon: ICONS.clipboard, judul: 'Tugas & CBT', isi: 'Bank soal termasuk teks Arab, ujian terjadwal, koreksi otomatis, hasil masuk buku nilai.' },
   { icon: ICONS.award, judul: 'Buku Nilai', isi: 'Komponen fleksibel, KKTP per mapel, penanda siswa di bawah KKTP untuk remedial.' },
   { icon: ICONS.file, judul: 'Ekspor RDM', isi: 'Nilai akhir keluar mengikuti template Rapor Digital Madrasah, siap diunggah operator.' },
@@ -46,13 +45,18 @@ const MODUL = [
   { icon: ICONS.message, judul: 'Portal Orang Tua', isi: 'Kehadiran, nilai, dan pengumuman anak dalam satu akun — kakak-adik beda unit tetap satu.' },
 ];
 
-type Page = 'dashboard' | 'master';
+type Page = 'dashboard' | 'master' | 'schedule' | 'attendance' | 'journal';
 
 interface DashboardData {
   institution: { id: string; name: string } | null;
   units: Unit[];
   unit: Unit | null;
   stats: { students: number; teachers: number; classes: number; subjects: number };
+  today?: {
+    date: string;
+    attendance: { recorded: number; present: number; percent: number | null };
+    journals: { filled: number; totalSlots: number };
+  };
   empty: boolean;
 }
 
@@ -151,9 +155,9 @@ export default function App() {
   const menu = [
     { icon: ICONS.dashboard, label: 'Dashboard', page: 'dashboard' as Page, aktif: page === 'dashboard' },
     { icon: ICONS.users, label: 'Data Master', page: 'master' as Page, aktif: page === 'master' },
-    { icon: ICONS.calendar, label: 'Jadwal', segera: true },
-    { icon: ICONS.check, label: 'Absensi', segera: true },
-    { icon: ICONS.book, label: 'Jurnal', segera: true },
+    { icon: ICONS.calendar, label: 'Jadwal', page: 'schedule' as Page, aktif: page === 'schedule' },
+    { icon: ICONS.check, label: 'Absensi', page: 'attendance' as Page, aktif: page === 'attendance' },
+    { icon: ICONS.book, label: 'Jurnal', page: 'journal' as Page, aktif: page === 'journal' },
     { icon: ICONS.clipboard, label: 'Tugas & CBT', segera: true },
     { icon: ICONS.award, label: 'Buku Nilai', segera: true },
     { icon: ICONS.file, label: 'Ekspor RDM', segera: true },
@@ -200,7 +204,17 @@ export default function App() {
       <div className="content">
         <header className="topbar">
           <div className="topbar-title">
-            <strong>{page === 'dashboard' ? 'Dashboard' : 'Data Master'}</strong>
+            <strong>
+              {page === 'dashboard'
+                ? 'Dashboard'
+                : page === 'master'
+                  ? 'Data Master'
+                  : page === 'schedule'
+                    ? 'Jadwal Pelajaran'
+                    : page === 'attendance'
+                      ? 'Absensi'
+                      : 'Jurnal Mengajar'}
+            </strong>
             <span>{dashboard?.institution?.name ?? 'LMS Madrasah'}</span>
           </div>
           <div className="topbar-actions">
@@ -236,6 +250,12 @@ export default function App() {
               units={dashboard?.units ?? []}
               initialUnitId={unitId}
             />
+          ) : page === 'schedule' ? (
+            <SchedulePage user={user} units={dashboard?.units ?? []} initialUnitId={unitId} />
+          ) : page === 'attendance' ? (
+            <AttendancePage user={user} units={dashboard?.units ?? []} initialUnitId={unitId} />
+          ) : page === 'journal' ? (
+            <JournalPage user={user} units={dashboard?.units ?? []} initialUnitId={unitId} />
           ) : (
             <>
               <section className="hero">
@@ -323,6 +343,51 @@ export default function App() {
                 </article>
               </section>
 
+              <section className="today-strip" aria-label="Kehadiran dan jurnal hari ini">
+                <article className="stat">
+                  <span className="stat-icon"><Icon path={ICONS.check} /></span>
+                  <div>
+                    <strong>
+                      {dashboard?.today?.attendance.percent === null ||
+                      dashboard?.today?.attendance.percent === undefined
+                        ? '—'
+                        : `${dashboard.today.attendance.percent}%`}
+                    </strong>
+                    <span>Kehadiran hari ini</span>
+                  </div>
+                  <small>
+                    {dashboard?.today && dashboard.today.attendance.recorded > 0
+                      ? `${dashboard.today.attendance.present} hadir dari ${dashboard.today.attendance.recorded} tercatat`
+                      : 'belum ada absensi tercatat hari ini'}
+                  </small>
+                </article>
+                <article className="stat">
+                  <span className="stat-icon"><Icon path={ICONS.book} /></span>
+                  <div>
+                    <strong>
+                      {dashboard?.today
+                        ? `${dashboard.today.journals.filled}/${dashboard.today.journals.totalSlots}`
+                        : '—'}
+                    </strong>
+                    <span>Jurnal terisi hari ini</span>
+                  </div>
+                  <small>
+                    {dashboard?.today && dashboard.today.journals.totalSlots > 0
+                      ? 'dari slot jadwal hari ini'
+                      : 'tidak ada jadwal hari ini'}
+                  </small>
+                </article>
+                <article className="stat">
+                  <span className="stat-icon"><Icon path={ICONS.calendar} /></span>
+                  <div><strong>Jadwal</strong><span>mingguan per rombel & guru</span></div>
+                  <small>
+                    <button type="button" className="btn btn-ghost btn-small" onClick={() => setPage('schedule')}>
+                      Buka Jadwal
+                    </button>
+                  </small>
+                </article>
+              </section>
+
               <section className="panels">
                 <article className="panel">
                   <header>
@@ -390,10 +455,12 @@ export default function App() {
                 <div>
                   <h2>Status proyek, apa adanya</h2>
                   <p>
-                    Autentikasi, otorisasi per peran, data master, dan impor
-                    Excel/CSV sudah berfungsi dengan data asli. Absensi, jurnal,
-                    CBT, buku nilai, ekspor RDM, WhatsApp, dan Program Ramadhan
-                    masih pratinjau — belum dibangun, tidak pura-pura berfungsi.
+                    Autentikasi, otorisasi per peran, data master, impor
+                    Excel/CSV, jadwal pelajaran, absensi (termasuk antrean
+                    offline), dan jurnal mengajar sudah berfungsi dengan data
+                    asli. CBT, buku nilai, ekspor RDM, WhatsApp, dan Program
+                    Ramadhan masih pratinjau — belum dibangun, tidak pura-pura
+                    berfungsi.
                   </p>
                 </div>
               </section>
@@ -419,19 +486,31 @@ export default function App() {
         </button>
         <button
           type="button"
+          className={page === 'schedule' ? 'bottom-link aktif' : 'bottom-link'}
+          onClick={() => setPage('schedule')}
+        >
+          <Icon path={ICONS.calendar} /><span>Jadwal</span>
+        </button>
+        <button
+          type="button"
+          className={page === 'attendance' ? 'bottom-link aktif' : 'bottom-link'}
+          onClick={() => setPage('attendance')}
+        >
+          <Icon path={ICONS.check} /><span>Absensi</span>
+        </button>
+        <button
+          type="button"
+          className={page === 'journal' ? 'bottom-link aktif' : 'bottom-link'}
+          onClick={() => setPage('journal')}
+        >
+          <Icon path={ICONS.book} /><span>Jurnal</span>
+        </button>
+        <button
+          type="button"
           className={page === 'master' ? 'bottom-link aktif' : 'bottom-link'}
           onClick={() => setPage('master')}
         >
           <Icon path={ICONS.users} /><span>Data</span>
-        </button>
-        <button type="button" className="bottom-link" disabled title="Pratinjau — belum dibangun">
-          <Icon path={ICONS.check} /><span>Absensi</span>
-        </button>
-        <button type="button" className="bottom-link" disabled title="Pratinjau — belum dibangun">
-          <Icon path={ICONS.clipboard} /><span>CBT</span>
-        </button>
-        <button type="button" className="bottom-link" onClick={() => void logout()}>
-          <Icon path={ICONS.logout} /><span>Keluar</span>
         </button>
       </nav>
     </div>

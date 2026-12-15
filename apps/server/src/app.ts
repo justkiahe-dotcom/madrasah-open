@@ -22,6 +22,32 @@ import {
   sendJson,
 } from './http';
 import {
+  attendanceRoster,
+  attendanceSummary,
+  copySchedule,
+  createJournal,
+  createLeaveRequest,
+  createScheduleException,
+  createScheduleSlot,
+  dashboardToday,
+  decideLeaveRequest,
+  deleteScheduleException,
+  deleteScheduleSlot,
+  exportAttendance,
+  exportJournals,
+  journalSummary,
+  journalsToday,
+  listJournals,
+  listLeaveRequests,
+  listSchedule,
+  listScheduleExceptions,
+  myAttendance,
+  saveAttendanceBulk,
+  scheduleOnDate,
+  updateJournal,
+  updateScheduleSlot,
+} from './akademik';
+import {
   assertExportKind,
   assertImportKind,
   exportMaster,
@@ -170,7 +196,11 @@ export function createApp(config: Config, deps: AppDeps = {}): http.Server {
           pathname === '/api/units' ||
           /^\/api\/(units|students|teachers|classes|subjects)(\/|$)/.test(pathname) ||
           pathname.startsWith('/api/import/') ||
-          pathname.startsWith('/api/export/');
+          pathname.startsWith('/api/export/') ||
+          pathname.startsWith('/api/schedule') ||
+          pathname.startsWith('/api/attendance') ||
+          pathname.startsWith('/api/journals') ||
+          pathname.startsWith('/api/leave-requests');
         if (!knownApi) {
           throw new ApiError(404, 'not_found', 'Endpoint tidak ditemukan.');
         }
@@ -224,7 +254,123 @@ export function createApp(config: Config, deps: AppDeps = {}): http.Server {
         const user = await requireUser(database, req);
 
         if (pathname === '/api/dashboard' && method === 'GET') {
-          sendJson(res, 200, await dashboard(database, user, url));
+          const result = await dashboard(database, user, url);
+          const unitId = (result.unit as { id?: string } | null)?.id ?? null;
+          sendJson(res, 200, {
+            ...result,
+            today: await dashboardToday(database, user, unitId),
+          });
+          return;
+        }
+
+        // --- Jadwal pelajaran ---
+        if (pathname === '/api/schedule' && method === 'GET') {
+          sendJson(res, 200, await listSchedule(database, user, url));
+          return;
+        }
+        if (pathname === '/api/schedule' && method === 'POST') {
+          const body = await readJson<Record<string, unknown>>(req);
+          sendJson(res, 201, { data: await createScheduleSlot(database, user, body) });
+          return;
+        }
+        if (pathname === '/api/schedule/today' && method === 'GET') {
+          sendJson(res, 200, await scheduleOnDate(database, user, url));
+          return;
+        }
+        if (pathname === '/api/schedule/copy' && method === 'POST') {
+          const body = await readJson<Record<string, unknown>>(req);
+          sendJson(res, 200, await copySchedule(database, user, body));
+          return;
+        }
+        if (pathname === '/api/schedule/exceptions' && method === 'GET') {
+          sendJson(res, 200, await listScheduleExceptions(database, user, url));
+          return;
+        }
+        if (pathname === '/api/schedule/exceptions' && method === 'POST') {
+          const body = await readJson<Record<string, unknown>>(req);
+          sendJson(res, 201, { data: await createScheduleException(database, user, body) });
+          return;
+        }
+        const exceptionMatch = pathname.match(/^\/api\/schedule\/exceptions\/([^/]+)$/);
+        if (exceptionMatch && method === 'DELETE') {
+          sendJson(res, 200, await deleteScheduleException(database, user, exceptionMatch[1]));
+          return;
+        }
+        const slotMatch = pathname.match(/^\/api\/schedule\/([^/]+)$/);
+        if (slotMatch && method === 'PUT') {
+          const body = await readJson<Record<string, unknown>>(req);
+          sendJson(res, 200, { data: await updateScheduleSlot(database, user, slotMatch[1], body) });
+          return;
+        }
+        if (slotMatch && method === 'DELETE') {
+          sendJson(res, 200, await deleteScheduleSlot(database, user, slotMatch[1]));
+          return;
+        }
+
+        // --- Absensi & izin ---
+        if (pathname === '/api/attendance/roster' && method === 'GET') {
+          sendJson(res, 200, await attendanceRoster(database, user, url));
+          return;
+        }
+        if (pathname === '/api/attendance/bulk' && method === 'POST') {
+          const body = await readJson<Record<string, unknown>>(req);
+          sendJson(res, 200, await saveAttendanceBulk(database, user, body));
+          return;
+        }
+        if (pathname === '/api/attendance/summary' && method === 'GET') {
+          sendJson(res, 200, await attendanceSummary(database, user, url));
+          return;
+        }
+        if (pathname === '/api/attendance/my' && method === 'GET') {
+          sendJson(res, 200, await myAttendance(database, user, url));
+          return;
+        }
+        if (pathname === '/api/attendance/export' && method === 'GET') {
+          sendFile(res, await exportAttendance(database, user, url));
+          return;
+        }
+        if (pathname === '/api/leave-requests' && method === 'GET') {
+          sendJson(res, 200, await listLeaveRequests(database, user, url));
+          return;
+        }
+        if (pathname === '/api/leave-requests' && method === 'POST') {
+          const body = await readJson<Record<string, unknown>>(req);
+          sendJson(res, 201, { data: await createLeaveRequest(database, user, body) });
+          return;
+        }
+        const leaveMatch = pathname.match(/^\/api\/leave-requests\/([^/]+)\/decide$/);
+        if (leaveMatch && method === 'POST') {
+          const body = await readJson<Record<string, unknown>>(req);
+          sendJson(res, 200, { data: await decideLeaveRequest(database, user, leaveMatch[1], body) });
+          return;
+        }
+
+        // --- Jurnal mengajar ---
+        if (pathname === '/api/journals/today' && method === 'GET') {
+          sendJson(res, 200, await journalsToday(database, user, url));
+          return;
+        }
+        if (pathname === '/api/journals/summary' && method === 'GET') {
+          sendJson(res, 200, await journalSummary(database, user, url));
+          return;
+        }
+        if (pathname === '/api/journals/export' && method === 'GET') {
+          sendFile(res, await exportJournals(database, user, url));
+          return;
+        }
+        if (pathname === '/api/journals' && method === 'GET') {
+          sendJson(res, 200, await listJournals(database, user, url));
+          return;
+        }
+        if (pathname === '/api/journals' && method === 'POST') {
+          const body = await readJson<Record<string, unknown>>(req);
+          sendJson(res, 201, { data: await createJournal(database, user, body) });
+          return;
+        }
+        const journalMatch = pathname.match(/^\/api\/journals\/([^/]+)$/);
+        if (journalMatch && method === 'PUT') {
+          const body = await readJson<Record<string, unknown>>(req);
+          sendJson(res, 200, { data: await updateJournal(database, user, journalMatch[1], body) });
           return;
         }
         if (pathname === '/api/units' && method === 'GET') {

@@ -32,7 +32,8 @@ menyimpan kredensial operator EMIS dan tidak melakukan scraping.
 
 ## Status proyek — jujur apa adanya
 
-Fondasi + **autentikasi, otorisasi, dan data master sudah berfungsi**.
+Fondasi + **autentikasi, otorisasi, data master, jadwal pelajaran, absensi,
+dan jurnal mengajar sudah berfungsi**.
 Belum bisa dipakai untuk kegiatan belajar harian madrasah sungguhan.
 
 Sudah ada:
@@ -61,7 +62,28 @@ Sudah ada:
   duplikat NISN, dan pembuatan akun siswa massal opsional (nama pengguna
   NISN, kata sandi awal ditampilkan sekali, wajib diganti). Ekspor data
   master ke Excel/CSV juga tersedia.
+- **Jadwal pelajaran** mingguan per rombel dan per guru (grid PC, per hari di
+  HP), warna per kategori mata pelajaran termasuk PAI, deteksi bentrok guru/
+  rombel/ruang dengan pesan jelas, salin jadwal antar-rombel, dan perubahan
+  insidental (libur, tukar jam, guru berhalangan, guru pengganti) yang tampil
+  pada jadwal tanggal terkait. Menyusun jadwal otomatis menyinkronkan
+  penugasan mengajar guru.
+- **Absensi** harian oleh wali kelas dan per mata pelajaran oleh guru
+  pengampu: satu layar per rombel, tombol Semua Hadir, status
+  hadir/terlambat/sakit/izin/alpa, simpan massal idempoten, rekap per siswa
+  per bulan, ekspor Excel/CSV, dan **antrean offline** — bila jaringan putus
+  absensi mengantre di perangkat dan terkirim otomatis saat tersambung,
+  dengan status jujur belum tersimpan di server. Pengajuan izin/sakit orang
+  tua menunggu persetujuan wali kelas/admin lalu menjadi status awal roster.
+  Orang tua dan siswa melihat kehadiran anak/dirinya sendiri. Notifikasi
+  WhatsApp ketidakhadiran **belum** aktif.
+- **Jurnal mengajar** dari jadwal hari itu: kartu slot terisi/belum, materi,
+  kegiatan, kendala, tindak lanjut, jumlah hadir terisi dari absensi, unik
+  per guru+slot+tanggal, terkunci untuk guru setelah 7 hari (admin tetap bisa
+  mengoreksi), rekap keterisian per guru untuk supervisi kepala/waka, dan
+  ekspor Excel/CSV.
 - Dashboard modern berbahasa Indonesia dengan **angka asli dari database**
+  termasuk kehadiran dan jurnal terisi hari ini,
   per unit MI/MTs/MA, mode gelap/terang, responsif HP (navigasi bawah, tabel
   menjadi kartu) dan PC (lega memanfaatkan lebar layar). Database kosong
   menampilkan keadaan kosong dan panduan langkah pertama, bukan angka demo.
@@ -74,12 +96,11 @@ Sudah ada:
 
 Belum ada (langkah berikutnya, urut):
 
-1. Jadwal pelajaran, absensi, jurnal mengajar.
-2. Materi/tugas, bank soal dan CBT.
-3. Buku nilai dan ekspor template RDM.
-4. Portal orang tua dan notifikasi WhatsApp.
-5. Program Ramadhan (mode Ramadhan, pesantren kilat, jurnal mutaba'ah).
-6. Update dan backup dari dalam aplikasi.
+1. Materi/tugas, bank soal dan CBT.
+2. Buku nilai dan ekspor template RDM.
+3. Portal orang tua dan notifikasi WhatsApp.
+4. Program Ramadhan (mode Ramadhan, pesantren kilat, jurnal mutaba'ah).
+5. Update dan backup dari dalam aplikasi.
 
 Modul yang belum dibangun ditandai **pratinjau/segera** di tampilan — bukan
 fitur yang sudah berfungsi.
