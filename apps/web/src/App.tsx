@@ -70,7 +70,7 @@ interface UnitDemo {
 const DEMO: Record<UnitLevel, UnitDemo> = {
   MI: {
     level: 'MI',
-    nama: 'MI Contoh Al-Ikhlas',
+    nama: 'MI Madrasah Contoh',
     siswa: 342,
     guru: 24,
     rombel: 12,
@@ -87,7 +87,7 @@ const DEMO: Record<UnitLevel, UnitDemo> = {
   },
   MTs: {
     level: 'MTs',
-    nama: 'MTs Contoh Al-Ikhlas',
+    nama: 'MTs Madrasah Contoh',
     siswa: 486,
     guru: 38,
     rombel: 15,
@@ -104,7 +104,7 @@ const DEMO: Record<UnitLevel, UnitDemo> = {
   },
   MA: {
     level: 'MA',
-    nama: 'MA Contoh Al-Ikhlas',
+    nama: 'MA Madrasah Contoh',
     siswa: 398,
     guru: 34,
     rombel: 12,
@@ -250,7 +250,7 @@ export default function App() {
         <header className="topbar">
           <div className="topbar-title">
             <strong>Dashboard</strong>
-            <span>Yayasan Pendidikan Contoh Al-Ikhlas</span>
+            <span>Madrasah Contoh</span>
           </div>
           <div className="topbar-actions">
             <span className="demo-chip">Data demo</span>

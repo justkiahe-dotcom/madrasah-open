@@ -10,14 +10,14 @@
 
 INSERT INTO institutions (id, name, address, phone, email) VALUES
     ('10000000-0000-4000-8000-000000000001',
-     'Yayasan Pendidikan Contoh Al-Ikhlas (Data Fiktif)',
+     'Madrasah Contoh (Data Fiktif)',
      'Jl. Contoh No. 1, Kota Contoh', '080000000001', 'contoh@example.invalid')
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO units (id, institution_id, level, name, code) VALUES
-    ('20000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000001', 'MI',  'MI Contoh Al-Ikhlas',  'MI'),
-    ('20000000-0000-4000-8000-000000000002', '10000000-0000-4000-8000-000000000001', 'MTs', 'MTs Contoh Al-Ikhlas', 'MTS'),
-    ('20000000-0000-4000-8000-000000000003', '10000000-0000-4000-8000-000000000001', 'MA',  'MA Contoh Al-Ikhlas',  'MA')
+    ('20000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000001', 'MI',  'MI Madrasah Contoh',  'MI'),
+    ('20000000-0000-4000-8000-000000000002', '10000000-0000-4000-8000-000000000001', 'MTs', 'MTs Madrasah Contoh', 'MTS'),
+    ('20000000-0000-4000-8000-000000000003', '10000000-0000-4000-8000-000000000001', 'MA',  'MA Madrasah Contoh',  'MA')
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO academic_years (id, institution_id, name, starts_on, ends_on, is_active) VALUES
