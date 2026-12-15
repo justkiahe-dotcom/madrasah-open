@@ -231,6 +231,7 @@ Tanpa `DATABASE_URL`, server tetap jalan untuk pengembangan tampilan dan
 `/api/info` melaporkan database belum dikonfigurasi. Dengan PostgreSQL lokal:
 
 ```bash
+npm run build
 DATABASE_URL=postgres://lms_madrasah:kata-sandi@localhost:5432/lms_madrasah npm run db:migrate
 DATABASE_URL=postgres://lms_madrasah:kata-sandi@localhost:5432/lms_madrasah npm run db:seed
 DATABASE_URL=postgres://lms_madrasah:kata-sandi@localhost:5432/lms_madrasah npm run dev:server

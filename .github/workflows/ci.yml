@@ -46,12 +46,12 @@ jobs:
 
   docker:
     runs-on: ubuntu-latest
+    env:
+      POSTGRES_PASSWORD: ci-test-password
+      APP_PORT: "3100"
     steps:
       - uses: actions/checkout@v4
       - name: Bangun image dan jalankan paket pemasangan
-        env:
-          POSTGRES_PASSWORD: ci-test-password
-          APP_PORT: "3100"
         run: |
           docker compose up -d --build
           for i in $(seq 1 30); do

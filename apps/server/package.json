@@ -16,8 +16,8 @@
   "private": true,
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "db:migrate": "tsc -p tsconfig.json && node dist/migrate-cli.js",
-    "db:seed": "tsc -p tsconfig.json && node dist/seed-cli.js",
+    "db:migrate": "node dist/migrate-cli.js",
+    "db:seed": "node dist/seed-cli.js",
     "dev": "tsc -p tsconfig.json && node dist/index.js",
     "start": "node dist/index.js",
     "test": "tsc -p tsconfig.json && node --test \"test/*.test.js\" \"test/*.test.mjs\"",
