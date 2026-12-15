@@ -64,6 +64,15 @@ jobs:
           curl -fs -c /tmp/cookies.txt -H 'Content-Type: application/json' \
             -d '{"username":"admin","password":"admin-demo-123"}' \
             http://127.0.0.1:3100/api/auth/login
+          # Ganti kata sandi awal, lalu buktikan backup dari aplikasi jalan
+          # di container sungguhan (status + buat backup + daftar).
+          curl -fs -b /tmp/cookies.txt -c /tmp/cookies.txt -H 'Content-Type: application/json' \
+            -d '{"currentPassword":"admin-demo-123","newPassword":"kata-sandi-ci-123"}' \
+            http://127.0.0.1:3100/api/auth/change-password
+          curl -fs -b /tmp/cookies.txt http://127.0.0.1:3100/api/system/status
+          curl -fs -b /tmp/cookies.txt -H 'Content-Type: application/json' -d '{}' \
+            http://127.0.0.1:3100/api/system/backups
+          curl -fs -b /tmp/cookies.txt http://127.0.0.1:3100/api/system/backups
       - name: Log bila gagal
         if: failure()
         run: docker compose logs

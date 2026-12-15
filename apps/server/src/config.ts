@@ -2,7 +2,7 @@ import path from 'node:path';
 
 export const APP_NAME = 'madrasah-open';
 export const APP_DISPLAY_NAME = 'Madrasah Open';
-export const APP_VERSION = '0.8.0';
+export const APP_VERSION = '0.9.0';
 
 export interface Config {
   host: string;
@@ -26,6 +26,8 @@ export interface Config {
   notificationSecret?: string | null;
   /** Jeda worker antrean notifikasi (ms); 0 = worker dimatikan. */
   notificationWorkerIntervalMs?: number;
+  /** Batas ukuran arsip backup saat restore (byte), env BACKUP_MAX_MB. */
+  backupMaxBytes?: number;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
@@ -47,6 +49,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       `NOTIFICATION_WORKER_INTERVAL_MS tidak valid: ${env.NOTIFICATION_WORKER_INTERVAL_MS}`,
     );
   }
+  const backupMaxMb = Number(env.BACKUP_MAX_MB ?? 512);
+  if (!Number.isFinite(backupMaxMb) || backupMaxMb < 1 || backupMaxMb > 4096) {
+    throw new Error(`BACKUP_MAX_MB tidak valid: ${env.BACKUP_MAX_MB}`);
+  }
   return {
     host: env.HOST ?? '0.0.0.0',
     port,
@@ -65,5 +71,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       ? env.NOTIFICATION_SECRET.trim()
       : null,
     notificationWorkerIntervalMs: Math.round(workerIntervalMs),
+    backupMaxBytes: Math.round(backupMaxMb * 1024 * 1024),
   };
 }

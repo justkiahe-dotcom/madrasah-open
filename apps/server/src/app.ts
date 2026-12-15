@@ -243,6 +243,17 @@ import {
   updateRamadhanProgram,
   verifyRamadhanJournal,
 } from './ramadhan';
+import {
+  checkForUpdate,
+  createBackupForAdmin,
+  deleteBackup,
+  downloadBackup,
+  listBackups,
+  restoreBackup,
+  systemStatus,
+  updateSystemSettings,
+  type SystemContext,
+} from './system';
 
 const MIME_TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -358,6 +369,10 @@ export function createApp(config: Config, deps: AppDeps = {}): http.Server {
   });
 
   const notificationSecret = config.notificationSecret;
+  const systemContext: SystemContext = {
+    dataDir,
+    maxArchiveBytes: config.backupMaxBytes ?? 512 * 1024 * 1024,
+  };
 
   const requireDb = (): Db => {
     if (!db) {
@@ -469,7 +484,8 @@ export function createApp(config: Config, deps: AppDeps = {}): http.Server {
           pathname.startsWith('/api/portal') ||
           pathname.startsWith('/api/notifications') ||
           pathname.startsWith('/api/ramadhan') ||
-          pathname.startsWith('/api/master/');
+          pathname.startsWith('/api/master/') ||
+          pathname.startsWith('/api/system');
         if (!knownApi) {
           throw new ApiError(404, 'not_found', 'Endpoint tidak ditemukan.');
         }
@@ -1532,6 +1548,66 @@ export function createApp(config: Config, deps: AppDeps = {}): http.Server {
         }
         if (pathname === '/api/ramadhan/certificate' && method === 'GET') {
           sendJson(res, 200, await getRamadhanCertificate(database, user, url));
+          return;
+        }
+
+        // --- Sistem: backup, restore, cek update ---
+        if (pathname === '/api/system/status' && method === 'GET') {
+          sendJson(res, 200, await systemStatus(database, user, systemContext));
+          return;
+        }
+        if (pathname === '/api/system/settings' && method === 'PUT') {
+          const body = await readJson<Record<string, unknown>>(req);
+          sendJson(res, 200, {
+            data: await updateSystemSettings(database, user, body),
+          });
+          return;
+        }
+        if (pathname === '/api/system/backups' && method === 'GET') {
+          sendJson(res, 200, await listBackups(database, user, systemContext));
+          return;
+        }
+        if (pathname === '/api/system/backups' && method === 'POST') {
+          const body = await readJson<Record<string, unknown>>(req);
+          sendJson(res, 201, {
+            data: await createBackupForAdmin(database, user, systemContext, body),
+          });
+          return;
+        }
+        const backupDownloadMatch = pathname.match(
+          /^\/api\/system\/backups\/([^/]+)\/download$/,
+        );
+        if (backupDownloadMatch && method === 'GET') {
+          sendFile(
+            res,
+            await downloadBackup(database, user, systemContext, backupDownloadMatch[1]),
+          );
+          return;
+        }
+        const backupMatch = pathname.match(/^\/api\/system\/backups\/([^/]+)$/);
+        if (backupMatch && method === 'DELETE') {
+          sendJson(res, 200, {
+            data: await deleteBackup(database, user, systemContext, backupMatch[1]),
+          });
+          return;
+        }
+        if (pathname === '/api/system/restore' && method === 'POST') {
+          const { body, file } = await readPayload(req, systemContext.maxArchiveBytes);
+          if (!file) {
+            throw new ApiError(400, 'invalid_backup', 'Pilih berkas arsip backup dulu.');
+          }
+          sendJson(res, 200, {
+            data: await restoreBackup(database, user, systemContext, file.data, {
+              confirm: typeof body.confirm === 'string' ? body.confirm : '',
+              password: typeof body.password === 'string' ? body.password : '',
+            }),
+          });
+          return;
+        }
+        if (pathname === '/api/system/update-check' && method === 'POST') {
+          sendJson(res, 200, {
+            data: await checkForUpdate(database, user, systemContext),
+          });
           return;
         }
 

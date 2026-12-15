@@ -257,11 +257,10 @@ Sudah ada:
 
 Belum ada (langkah berikutnya, urut):
 
-1. Update dan backup dari dalam aplikasi.
-2. Pilihan semester selain semester aktif di halaman web (server saat ini
+1. Pilihan semester selain semester aktif di halaman web (server saat ini
    memakai semester aktif tahun ajaran rombel; belum ada endpoint daftar
    semester).
-3. Pencatatan zakat fitrah/infak Program Ramadhan (fase 1.5).
+2. Pencatatan zakat fitrah/infak Program Ramadhan (fase 1.5).
 
 Modul yang belum dibangun ditandai **pratinjau/segera** di tampilan — bukan
 fitur yang sudah berfungsi.
@@ -360,7 +359,63 @@ server produksi yang sudah berisi data asli.
 
 Untuk pemakaian sungguhan, pasang reverse proxy HTTPS di depan aplikasi
 (misalnya Caddy atau Nginx), aktifkan `COOKIE_SECURE=true` di `.env`, dan
-jadwalkan backup volume database.
+aktifkan backup otomatis di menu **Sistem & Backup** (lihat panduan di bawah).
+
+## Backup, restore, dan update (menu Sistem & Backup)
+
+Menu **Sistem & Backup** hanya untuk Admin Sistem (Kepala Madrasah melihat
+ringkasannya saja). Dashboard admin juga menampilkan status backup terakhir
+dan pemberitahuan bila update tersedia.
+
+### Backup
+
+- **Buat Backup Sekarang** membuat arsip `.mopen-backup` berisi seluruh
+  database (ekspor logis per tabel) dan berkas unggahan, lengkap dengan
+  manifest dan checksum SHA-256. Sesi login dan antrean WhatsApp sengaja
+  tidak ikut (keamanan; pesan lama tidak terkirim ulang setelah restore).
+- Kata sandi opsional mengenkripsi arsip dengan AES-256-GCM. Lupa kata
+  sandi berarti arsip tidak bisa dibuka — catat di tempat aman.
+- **Backup otomatis harian** (bawaan hidup, jam 02.00 WIB, simpan 7
+  terakhir) tersimpan di volume server dan **tidak terenkripsi**.
+  Unduh arsip secara berkala ke luar server (komputer kantor/hard disk/
+  penyimpanan awan milik madrasah): backup yang hanya ada di server yang
+  sama ikut hilang bila server rusak. Arsip berisi data anak — jangan
+  kirim lewat chat biasa dan jangan simpan di tempat publik.
+- Daftar backup menampilkan riwayat manual/terjadwal/gagal, unduh, dan
+  hapus. Retensi menghapus berkas tertua melebihi jumlah yang diatur.
+
+### Restore
+
+Restore menimpa **seluruh** data dengan isi arsip. Aplikasi memvalidasi
+manifest/checksum/versi dulu, mewajibkan ketik `RESTORE`, dan membuat
+backup pengaman keadaan sekarang sebelum menimpa. Arsip dari versi
+aplikasi yang lebih baru ditolak (update dulu). Setelah restore semua
+orang masuk ulang dengan akun dari data hasil restore. Batas ukuran
+arsip bawaan 512 MB (`BACKUP_MAX_MB`).
+
+Batas jujur: arsip dibangun di memori server. Untuk instalasi yang
+berkas unggahannya sudah ratusan MB, backup/restore bisa berat; naikkan
+memori server atau arsipkan berkas besar di luar aplikasi.
+
+### Update
+
+Aplikasi memeriksa versi terbaru di GitHub (rilis resmi; bila belum ada,
+dibandingkan dengan kode terbaru di branch `main`) dan menampilkannya di
+menu Sistem & Backup. Aplikasi **tidak** mengunduh atau menjalankan kode
+update sendiri — itu berbahaya. Update dijalankan operator di server:
+
+```bash
+cd madrasah-open
+./update.sh
+```
+
+Skrip mengingatkan backup dulu, mengambil kode terbaru (`git pull`),
+membangun ulang (`docker compose up -d --build`), lalu menunggu aplikasi
+sehat. Migrasi database berjalan otomatis saat aplikasi start. Cara
+manual tanpa skrip: backup dari aplikasi, lalu
+`git pull && docker compose up -d --build`. Bila aplikasi tidak sehat,
+lihat `docker compose logs app`; data bisa dipulihkan dari backup
+pengaman lewat menu Sistem & Backup → Restore.
 
 ## Menghubungkan gateway WhatsApp (opsional, biaya madrasah)
 

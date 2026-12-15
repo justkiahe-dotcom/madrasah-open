@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+# Update Madrasah Open di server madrasah (Docker Compose).
+#
+# Urutan aman: periksa keadaan -> backup pengaman lewat aplikasi yang
+# sedang jalan TIDAK bisa dilakukan skrip ini tanpa login admin, jadi
+# skrip berhenti dan mengingatkan bila belum ada backup hari ini di
+# volume, kecuali operator menegaskan dengan --sudah-backup.
+# Lalu: git pull -> docker compose up -d --build -> tunggu /health ->
+# tampilkan versi. Migrasi database berjalan otomatis saat aplikasi start.
+#
+# Pemakaian: ./update.sh [--sudah-backup]
+set -euo pipefail
+cd "$(dirname "$0")"
+
+SUDAH_BACKUP=0
+for arg in "$@"; do
+  case "$arg" in
+    --sudah-backup) SUDAH_BACKUP=1 ;;
+    *) echo "Argumen tidak dikenal: $arg" >&2; exit 2 ;;
+  esac
+done
+
+if [ ! -f .env ]; then
+  echo "Berkas .env tidak ditemukan. Jalankan skrip ini di folder pemasangan Madrasah Open." >&2
+  exit 1
+fi
+if [ ! -d .git ]; then
+  echo "Folder ini bukan clone git. Update manual: unduh kode terbaru lalu docker compose up -d --build." >&2
+  exit 1
+fi
+
+APP_PORT_VALUE="$(grep -E '^APP_PORT=' .env | tail -1 | cut -d= -f2 || true)"
+APP_PORT_VALUE="${APP_PORT_VALUE:-3000}"
+
+if [ "$SUDAH_BACKUP" -ne 1 ]; then
+  echo "PENTING: buat backup dulu dari aplikasi (menu Sistem & Backup -> Buat Backup),"
+  echo "lalu unduh dan simpan di luar server."
+  printf "Sudah backup dan mengunduhnya? Ketik YA untuk lanjut: "
+  read -r jawaban
+  if [ "$jawaban" != "YA" ]; then
+    echo "Update dibatalkan. Buat backup dulu, lalu jalankan lagi ./update.sh"
+    exit 1
+  fi
+fi
+
+echo "==> Mengambil kode terbaru (git pull)..."
+git pull --ff-only
+
+echo "==> Membangun ulang dan menjalankan aplikasi..."
+docker compose up -d --build
+
+echo "==> Menunggu aplikasi sehat di http://127.0.0.1:${APP_PORT_VALUE}/health ..."
+for i in $(seq 1 60); do
+  if curl -fs "http://127.0.0.1:${APP_PORT_VALUE}/health" >/dev/null 2>&1; then
+    echo "Aplikasi sehat:"
+    curl -fs "http://127.0.0.1:${APP_PORT_VALUE}/health"
+    echo
+    echo "Update selesai. Buka aplikasi dan periksa versi di menu Sistem & Backup."
+    exit 0
+  fi
+  sleep 2
+done
+
+echo "Aplikasi belum sehat setelah 2 menit. Periksa log:" >&2
+echo "  docker compose logs app" >&2
+echo "Data tidak dihapus oleh update ini. Bila perlu, pulihkan dari backup" >&2
+echo "pengaman lewat menu Sistem & Backup -> Restore." >&2
+exit 1

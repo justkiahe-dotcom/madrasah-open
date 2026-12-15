@@ -2,6 +2,7 @@ import { createApp } from './app';
 import { APP_DISPLAY_NAME, APP_VERSION, loadConfig } from './config';
 import { closePool, createPgDb, getPool } from './db';
 import { processOutbox } from './notifications';
+import { runScheduledBackupIfDue, runUpdateCheckIfDue } from './system';
 import { runMigrations } from './migrations';
 
 async function main(): Promise<void> {
@@ -53,6 +54,34 @@ async function main(): Promise<void> {
     void tick();
   }
 
+  // Penjadwal sistem: backup otomatis harian + cek update harian.
+  // Diperiksa tiap menit; keputusan waktunya di system.ts (Asia/Jakarta).
+  let systemTimer: NodeJS.Timeout | null = null;
+  if (config.databaseUrl) {
+    const db = createPgDb(config.databaseUrl);
+    const ctx = {
+      dataDir: config.dataDir,
+      maxArchiveBytes: config.backupMaxBytes ?? 512 * 1024 * 1024,
+    };
+    let running = false;
+    const tick = async () => {
+      if (running) return;
+      running = true;
+      try {
+        const backup = await runScheduledBackupIfDue(db, ctx);
+        if (backup.ran) console.log('Backup terjadwal dibuat.');
+        await runUpdateCheckIfDue(db, ctx);
+      } catch (error) {
+        console.error('Penjadwal backup/update gagal:', error);
+      } finally {
+        running = false;
+      }
+    };
+    systemTimer = setInterval(tick, 60000);
+    systemTimer.unref();
+    void tick();
+  }
+
   const server = createApp(config);
   server.listen(config.port, config.host, () => {
     console.log(
@@ -63,6 +92,7 @@ async function main(): Promise<void> {
   const shutdown = (signal: string) => {
     console.log(`Menerima ${signal}, mematikan server...`);
     if (workerTimer) clearInterval(workerTimer);
+    if (systemTimer) clearInterval(systemTimer);
     server.close(async () => {
       await closePool();
       process.exit(0);

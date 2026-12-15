@@ -8,6 +8,7 @@ import { ExamsPage } from './Cbt';
 import { BukuNilaiPage } from './BukuNilai';
 import { EksporRdmPage } from './EksporRdm';
 import { RamadhanPage } from './Ramadhan';
+import { SistemPage, SystemDashboardCard } from './Sistem';
 import {
   AnnouncementsPage,
   DashboardAnnouncements,
@@ -68,7 +69,8 @@ type Page =
   | 'portal'
   | 'announcements'
   | 'notifications'
-  | 'ramadhan';
+  | 'ramadhan'
+  | 'system';
 
 interface DashboardData {
   institution: { id: string; name: string } | null;
@@ -272,6 +274,9 @@ export default function App() {
     ...(!isTreasurer
       ? [{ icon: ICONS.moon, label: 'Ramadhan', page: 'ramadhan' as Page, aktif: page === 'ramadhan' }]
       : []),
+    ...(['system_admin', 'principal'].includes(user.role)
+      ? [{ icon: ICONS.database, label: 'Sistem & Backup', page: 'system' as Page, aktif: page === 'system' }]
+      : []),
   ];
   const bottomMenu: Array<{ icon: string; label: string; page: Page }> = isGuardian
     ? [
@@ -373,6 +378,8 @@ export default function App() {
                                         ? 'Notifikasi WhatsApp'
                                         : page === 'ramadhan'
                                           ? 'Program Ramadhan'
+                                          : page === 'system'
+                                            ? 'Sistem, Backup & Update'
                                           : 'CBT — Ujian'}
             </strong>
             <span>{dashboard?.institution?.name ?? 'Madrasah Open'}</span>
@@ -440,6 +447,8 @@ export default function App() {
             <NotificationsPage user={user} />
           ) : page === 'ramadhan' ? (
             <RamadhanPage user={user} units={dashboard?.units ?? []} initialUnitId={unitId} />
+          ) : page === 'system' ? (
+            <SistemPage user={user} />
           ) : (
             <>
               <section className="hero">
@@ -512,6 +521,10 @@ export default function App() {
                     </button>
                   )}
                 </section>
+              )}
+
+              {['system_admin', 'principal'].includes(user.role) && (
+                <SystemDashboardCard onOpen={() => setPage('system')} />
               )}
 
               <section className="stats" aria-label={`Statistik ${unit?.name ?? 'madrasah'}`}>

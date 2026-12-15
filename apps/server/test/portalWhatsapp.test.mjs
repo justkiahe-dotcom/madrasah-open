@@ -902,8 +902,8 @@ test('daftar antrean admin: filter, statistik, dan guard', async () => {
   );
 });
 
-test('versi aplikasi 0.8.0', async () => {
+test('versi aplikasi 0.9.0', async () => {
   const info = await get('/api/info');
-  assert.equal(info.body.version, '0.8.0');
+  assert.equal(info.body.version, '0.9.0');
   assert.match(info.body.description, /tidak boleh dijual/);
 });
