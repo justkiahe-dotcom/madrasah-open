@@ -290,38 +290,39 @@ export default function App() {
     page?: Page;
     aktif?: boolean;
     segera?: boolean;
+    group: string;
   }> = [
-    { icon: ICONS.dashboard, label: 'Dashboard', page: 'dashboard', aktif: page === 'dashboard' },
+    { icon: ICONS.dashboard, label: 'Dashboard', group: 'Utama', page: 'dashboard', aktif: page === 'dashboard' },
     ...(isGuardian
-      ? [{ icon: ICONS.message, label: 'Portal Anak', page: 'portal' as Page, aktif: page === 'portal' }]
+      ? [{ icon: ICONS.message, label: 'Portal Anak', group: 'Utama', page: 'portal' as Page, aktif: page === 'portal' }]
       : []),
     {
       icon: ICONS.message,
-      label: 'Pengumuman',
+      label: 'Pengumuman', group: 'Utama',
       page: 'announcements' as Page,
       aktif: page === 'announcements',
     },
     ...(isStaff
       ? [
-          { icon: ICONS.users, label: 'Data Master', page: 'master' as Page, aktif: page === 'master' },
+          { icon: ICONS.users, label: 'Data Master', group: 'Akademik', page: 'master' as Page, aktif: page === 'master' },
         ]
       : []),
-    { icon: ICONS.calendar, label: 'Jadwal', page: 'schedule', aktif: page === 'schedule' },
-    { icon: ICONS.check, label: 'Absensi', page: 'attendance', aktif: page === 'attendance' },
+    { icon: ICONS.calendar, label: 'Jadwal', group: 'Akademik', page: 'schedule', aktif: page === 'schedule' },
+    { icon: ICONS.check, label: 'Absensi', group: 'Akademik', page: 'attendance', aktif: page === 'attendance' },
     ...(isStaff
-      ? [{ icon: ICONS.book, label: 'Jurnal', page: 'journal' as Page, aktif: page === 'journal' }]
+      ? [{ icon: ICONS.book, label: 'Jurnal', group: 'Akademik', page: 'journal' as Page, aktif: page === 'journal' }]
       : []),
     ...(!isTreasurer
       ? [
-          { icon: ICONS.book, label: 'Materi', page: 'materials' as Page, aktif: page === 'materials' },
-          { icon: ICONS.clipboard, label: 'Tugas', page: 'assignments' as Page, aktif: page === 'assignments' },
+          { icon: ICONS.book, label: 'Materi', group: 'Pembelajaran', page: 'materials' as Page, aktif: page === 'materials' },
+          { icon: ICONS.clipboard, label: 'Tugas', group: 'Pembelajaran', page: 'assignments' as Page, aktif: page === 'assignments' },
         ]
       : []),
     ...(isStaff
-      ? [{ icon: ICONS.database, label: 'Bank Soal', page: 'bank' as Page, aktif: page === 'bank' }]
+      ? [{ icon: ICONS.database, label: 'Bank Soal', group: 'Pembelajaran', page: 'bank' as Page, aktif: page === 'bank' }]
       : []),
     ...(!isTreasurer
-      ? [{ icon: ICONS.award, label: 'CBT', page: 'exams' as Page, aktif: page === 'exams' }]
+      ? [{ icon: ICONS.award, label: 'CBT', group: 'Pembelajaran', page: 'exams' as Page, aktif: page === 'exams' }]
       : []),
     ...(!isTreasurer
       ? [
@@ -333,31 +334,32 @@ export default function App() {
                 : user.role === 'student'
                   ? 'Nilai Saya'
                   : 'Buku Nilai',
+            group: 'Laporan',
             page: 'grades' as Page,
             aktif: page === 'grades',
           },
         ]
       : []),
     ...(isStaff
-      ? [{ icon: ICONS.file, label: 'Ekspor RDM', page: 'rdm' as Page, aktif: page === 'rdm' }]
+      ? [{ icon: ICONS.file, label: 'Ekspor RDM', group: 'Laporan', page: 'rdm' as Page, aktif: page === 'rdm' }]
       : []),
     ...(canSeeNotifications
       ? [
           {
             icon: ICONS.message,
-            label: 'Notifikasi WhatsApp',
+            label: 'Notifikasi WhatsApp', group: 'Laporan',
             page: 'notifications' as Page,
             aktif: page === 'notifications',
           },
         ]
       : []),
     ...(!isTreasurer
-      ? [{ icon: ICONS.moon, label: 'Ramadhan', page: 'ramadhan' as Page, aktif: page === 'ramadhan' }]
+      ? [{ icon: ICONS.moon, label: 'Ramadhan', group: 'Laporan', page: 'ramadhan' as Page, aktif: page === 'ramadhan' }]
       : []),
     // madrasah_admin ikut masuk: pengelolaan tahun ajaran & semester ada di
     // halaman Sistem (backup/update tetap dibatasi server + UI di sana).
     ...(['system_admin', 'madrasah_admin', 'principal'].includes(user.role)
-      ? [{ icon: ICONS.database, label: 'Sistem & Backup', page: 'system' as Page, aktif: page === 'system' }]
+      ? [{ icon: ICONS.database, label: 'Sistem & Backup', group: 'Sistem', page: 'system' as Page, aktif: page === 'system' }]
       : []),
   ];
   const bottomMenu: Array<{ icon: string; label: string; page: Page }> = isGuardian
@@ -407,7 +409,11 @@ export default function App() {
           </span>
         </div>
         <nav className="side-nav" aria-label="Menu utama">
-          {menu.map((item) => (
+          {menu.map((item, index) => (
+            <>
+              {item.group !== menu[index - 1]?.group && (
+                <p className="side-group" key={`group-${item.group}`}>{item.group}</p>
+              )}
             <button
               key={item.label}
               type="button"
@@ -421,6 +427,7 @@ export default function App() {
               <span>{item.label}</span>
               {item.segera && <span className="soon">segera</span>}
             </button>
+            </>
           ))}
         </nav>
         <div className="side-foot">
@@ -599,18 +606,16 @@ export default function App() {
               <section className="hero">
                 <div className="hero-text">
                   <p className="eyebrow">Assalamu'alaikum, {user.displayName}</p>
-                  <h1>Guru mengisi sekali,<br />semuanya mengalir.</h1>
+                  <h1>{unit?.name ?? 'Dashboard madrasah'}</h1>
                   <p>
-                    Data master mengalir ke absensi, jurnal, tugas/CBT, dan buku
-                    nilai — lalu keluar sebagai berkas siap RDM, dan orang tua
-                    menerima kabar lewat WhatsApp.
+                    {selectedSemester
+                      ? `${semesterLabel(selectedSemester)}${selectedSemester.isActive ? ' (semester aktif)' : ''}. `
+                      : ''}
+                    Jadwal, kehadiran, tugas, dan nilai unit ini dalam satu tempat.
                   </p>
-                  <div className="status" role="status">
-                    <span className="dot dot-ok" aria-hidden="true" />
-                    {dashboardError
-                      ? dashboardError
-                      : `Terhubung sebagai ${user.roleLabel} · angka di bawah data asli dari database`}
-                  </div>
+                  {dashboardError && (
+                    <p className="status" role="alert">{dashboardError}</p>
+                  )}
                 </div>
                 <div className="hero-panel" aria-label="Pilih unit">
                   <p className="hero-panel-label">Unit madrasah</p>
@@ -675,22 +680,18 @@ export default function App() {
 
               <section className="stats" aria-label={`Statistik ${unit?.name ?? 'madrasah'}`}>
                 <article className="stat">
-                  <span className="stat-icon"><Icon path={ICONS.users} /></span>
                   <div><strong>{stats.students}</strong><span>Siswa aktif</span></div>
                   <small>data asli database</small>
                 </article>
                 <article className="stat">
-                  <span className="stat-icon"><Icon path={ICONS.book} /></span>
                   <div><strong>{stats.teachers}</strong><span>Guru</span></div>
                   <small>terhubung ke unit ini</small>
                 </article>
                 <article className="stat">
-                  <span className="stat-icon"><Icon path={ICONS.calendar} /></span>
                   <div><strong>{stats.classes}</strong><span>Rombel</span></div>
                   <small>tahun ajaran semester terpilih</small>
                 </article>
                 <article className="stat">
-                  <span className="stat-icon"><Icon path={ICONS.award} /></span>
                   <div><strong>{stats.subjects}</strong><span>Mata pelajaran</span></div>
                   <small>termasuk PAI rinci</small>
                 </article>
@@ -715,7 +716,6 @@ export default function App() {
                   </small>
                 </article>
                 <article className="stat">
-                  <span className="stat-icon"><Icon path={ICONS.book} /></span>
                   <div>
                     <strong>
                       {dashboard?.today
@@ -731,7 +731,6 @@ export default function App() {
                   </small>
                 </article>
                 <article className="stat">
-                  <span className="stat-icon"><Icon path={ICONS.calendar} /></span>
                   <div><strong>Jadwal</strong><span>mingguan per rombel & guru</span></div>
                   <small>
                     <button type="button" className="btn btn-ghost btn-small" onClick={() => setPage('schedule')}>

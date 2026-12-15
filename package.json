@@ -18,7 +18,7 @@
     "db:setup": "npm run db:setup --workspace=@madrasah-open/server",
     "load:test": "node scripts/load-test.mjs"
   },
-  "version": "1.0.0",
+  "version": "1.1.0",
   "workspaces": [
     "apps/*"
   ]
