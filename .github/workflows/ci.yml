@@ -60,7 +60,7 @@ jobs:
           done
           curl -fs http://127.0.0.1:3100/health
           curl -fs http://127.0.0.1:3100/api/info
-          docker compose exec -T app npm run db:seed --workspace=@madrasah-open/server
+          docker compose exec -T -e ALLOW_DEMO_SEED=true app npm run db:seed --workspace=@madrasah-open/server
           curl -fs -c /tmp/cookies.txt -H 'Content-Type: application/json' \
             -d '{"username":"admin","password":"admin-demo-123"}' \
             http://127.0.0.1:3100/api/auth/login

@@ -302,9 +302,7 @@ export async function importPreview(
 
 function initialPassword(): string {
   const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
-  return Array.from(crypto.randomBytes(10))
-    .map((byte) => alphabet[byte % alphabet.length])
-    .join('');
+  return Array.from({ length: 10 }, () => alphabet[crypto.randomInt(alphabet.length)]).join('');
 }
 
 export async function importConfirm(

@@ -62,9 +62,9 @@ export async function readJson<T = Record<string, unknown>>(
   }
 }
 
-export function clientIp(req: http.IncomingMessage): string {
+export function clientIp(req: http.IncomingMessage, trustProxy = false): string {
   const forwarded = req.headers['x-forwarded-for'];
-  if (typeof forwarded === 'string' && forwarded.trim()) {
+  if (trustProxy && typeof forwarded === 'string' && forwarded.trim()) {
     return forwarded.split(',')[0].trim();
   }
   return req.socket.remoteAddress ?? '';

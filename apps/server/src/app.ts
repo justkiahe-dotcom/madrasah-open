@@ -182,6 +182,7 @@ import {
   uploadRdmTemplate,
 } from './rdm';
 import { requireRole } from './auth';
+import { isPathInside } from './paths';
 import { institutionOrThrow } from './master';
 import {
   createAnnouncement,
@@ -228,7 +229,7 @@ function serveStatic(config: Config, urlPath: string, res: http.ServerResponse):
 
   const requested = urlPath === '/' ? '/index.html' : urlPath;
   const filePath = path.normalize(path.join(config.webDist, requested));
-  if (!filePath.startsWith(path.normalize(config.webDist))) {
+  if (!isPathInside(config.webDist, filePath)) {
     sendError(res, new ApiError(403, 'forbidden', 'Akses ditolak.'));
     return true;
   }
@@ -339,7 +340,7 @@ export function createApp(config: Config, deps: AppDeps = {}): http.Server {
       const url = new URL(req.url ?? '/', 'http://localhost');
       const pathname = decodeURIComponent(url.pathname);
       const method = req.method ?? 'GET';
-      const secure = isSecureRequest(req, config.cookieSecure);
+      const secure = isSecureRequest(req, config.cookieSecure, config.trustProxy);
 
       if (pathname === '/health' || pathname === '/api/info') {
         if (method !== 'GET') {
@@ -412,6 +413,7 @@ export function createApp(config: Config, deps: AppDeps = {}): http.Server {
             body.username,
             body.password,
             config.sessionTtlDays,
+            config.trustProxy,
           );
           sendJson(res, 200, { user: publicUser(user) }, {
             'Set-Cookie': sessionCookie(token, config.sessionTtlDays, secure),

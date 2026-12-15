@@ -4,6 +4,7 @@ import path from 'node:path';
 import type { CurrentUser } from './auth';
 import type { Db } from './db';
 import { ApiError } from './http';
+import { isPathInside } from './paths';
 import { isUuid } from './master';
 import {
   activeClassesOfStudents,
@@ -365,7 +366,7 @@ export async function deleteFileIfUnreferenced(
   const relative = result.rows[0]?.relative_path;
   if (relative) {
     const absolute = path.resolve(dataDir, ...relative.split('/'));
-    if (absolute.startsWith(path.resolve(dataDir))) {
+    if (isPathInside(dataDir, absolute)) {
       await fs.promises.rm(absolute, { force: true }).catch(() => undefined);
     }
   }
@@ -656,7 +657,7 @@ export async function downloadFile(
     throw new ApiError(403, 'forbidden', 'Anda tidak berhak mengunduh berkas ini.');
   }
   const absolute = path.resolve(dataDir, ...file.relativePath.split('/'));
-  if (!absolute.startsWith(path.resolve(dataDir))) {
+  if (!isPathInside(dataDir, absolute)) {
     throw new ApiError(403, 'forbidden', 'Akses ditolak.');
   }
   let buffer: Buffer;

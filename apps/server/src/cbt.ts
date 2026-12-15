@@ -575,9 +575,7 @@ export async function deleteExam(db: Db, user: CurrentUser, id: string) {
 
 function generateToken(): string {
   const alphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
-  return [...crypto.randomBytes(6)]
-    .map((byte) => alphabet[byte % alphabet.length])
-    .join('');
+  return Array.from({ length: 6 }, () => alphabet[crypto.randomInt(alphabet.length)]).join('');
 }
 
 export async function publishExam(db: Db, user: CurrentUser, id: string) {
@@ -605,7 +603,7 @@ export async function publishExam(db: Db, user: CurrentUser, id: string) {
     [token, id],
   );
   const published = normalizeExam(await examOrThrow(db, id), true);
-  await audit(db, user, 'publish', 'exam', id, null, { token }, existing.unitId);
+  await audit(db, user, 'publish', 'exam', id, null, { tokenChanged: true }, existing.unitId);
   return published;
 }
 
@@ -623,7 +621,7 @@ export async function regenerateExamToken(db: Db, user: CurrentUser, id: string)
   }
   const token = generateToken();
   await db.query('UPDATE exams SET token = $1, updated_at = now() WHERE id = $2', [token, id]);
-  await audit(db, user, 'regenerate_token', 'exam', id, null, { token }, existing.unitId);
+  await audit(db, user, 'regenerate_token', 'exam', id, null, { tokenChanged: true }, existing.unitId);
   return normalizeExam(await examOrThrow(db, id), true);
 }
 
@@ -914,13 +912,26 @@ async function finalizeSession(
   sessionId: string,
   status: 'submitted' | 'expired',
 ): Promise<SessionRow> {
-  await db.query(
-    `UPDATE exam_sessions SET status = $1, submitted_at = COALESCE(submitted_at, now()),
-            updated_at = now() WHERE id = $2 AND status = 'in_progress'`,
-    [status, sessionId],
-  );
-  await recomputeSessionScore(db, sessionId);
-  return sessionOrThrow(db, sessionId);
+  return db.transaction(async (tx) => {
+    // Kunci baris sesi yang sama dengan autosave agar jawaban tidak bisa
+    // masuk di tengah finalisasi dan skor tidak menjadi basi.
+    const locked = await tx.query<SessionRow>(
+      'SELECT * FROM exam_sessions WHERE id = $1 FOR UPDATE',
+      [sessionId],
+    );
+    if (!locked.rows[0]) {
+      throw new ApiError(404, 'not_found', 'Sesi ujian tidak ditemukan.');
+    }
+    if (locked.rows[0].status === 'in_progress') {
+      await tx.query(
+        `UPDATE exam_sessions SET status = $1, submitted_at = COALESCE(submitted_at, now()),
+                updated_at = now() WHERE id = $2`,
+        [status, sessionId],
+      );
+    }
+    await recomputeSessionScore(tx, sessionId);
+    return sessionOrThrow(tx, sessionId);
+  });
 }
 
 /** Tutup sesi yang waktunya habis; kembalikan sesi terbaru. */
@@ -1150,17 +1161,7 @@ export async function autosaveAnswer(
   body: Record<string, unknown>,
 ) {
   requireRole(user, ['student']);
-  let session = await ownSessionOrThrow(db, user, sessionId);
-  session = await expireIfNeeded(db, session);
-  if (session.status !== 'in_progress') {
-    throw new ApiError(
-      409,
-      session.status === 'expired' ? 'time_expired' : 'already_submitted',
-      session.status === 'expired'
-        ? 'Waktu ujian habis. Jawaban yang tersimpan tetap dinilai.'
-        : 'Ujian sudah dikumpulkan.',
-    );
-  }
+  const owned = await ownSessionOrThrow(db, user, sessionId);
   if (!isUuid(examQuestionId)) {
     throw new ApiError(404, 'not_found', 'Soal ujian tidak ditemukan.');
   }
@@ -1168,27 +1169,63 @@ export async function autosaveAnswer(
     `SELECT id, position, type, stem, options, correct_answer, explanation,
             points, image_file_id
      FROM exam_questions WHERE id = $1 AND exam_id = $2`,
-    [examQuestionId, session.exam_id],
+    [examQuestionId, owned.exam_id],
   );
   if (!question.rows[0]) {
     throw new ApiError(404, 'not_found', 'Soal ujian tidak ditemukan.');
   }
   const answer = validateAnswerShape(question.rows[0].type, body.answer);
-  await db.query(
-    `INSERT INTO exam_answers (session_id, exam_question_id, answer)
-     VALUES ($1, $2, $3::jsonb)
-     ON CONFLICT (session_id, exam_question_id)
-     DO UPDATE SET answer = EXCLUDED.answer, updated_at = now()`,
-    [sessionId, examQuestionId, JSON.stringify(answer)],
-  );
-  return {
-    ok: true,
-    sessionId,
-    examQuestionId,
-    answer,
-    savedAt: new Date().toISOString(),
-    deadlineAt: session.deadline_at,
-  };
+
+  const result = await db.transaction(async (tx) => {
+    const locked = await tx.query<SessionRow>(
+      'SELECT * FROM exam_sessions WHERE id = $1 FOR UPDATE',
+      [sessionId],
+    );
+    const session = locked.rows[0];
+    if (!session) throw new ApiError(404, 'not_found', 'Sesi ujian tidak ditemukan.');
+    if (session.status === 'in_progress' && Date.now() > new Date(session.deadline_at).getTime()) {
+      await tx.query(
+        `UPDATE exam_sessions SET status = 'expired',
+                submitted_at = COALESCE(submitted_at, now()), updated_at = now()
+         WHERE id = $1`,
+        [sessionId],
+      );
+      await recomputeSessionScore(tx, sessionId);
+      return { expired: true as const };
+    }
+    if (session.status !== 'in_progress') {
+      throw new ApiError(
+        409,
+        session.status === 'expired' ? 'time_expired' : 'already_submitted',
+        session.status === 'expired'
+          ? 'Waktu ujian habis. Jawaban yang tersimpan tetap dinilai.'
+          : 'Ujian sudah dikumpulkan.',
+      );
+    }
+    await tx.query(
+      `INSERT INTO exam_answers (session_id, exam_question_id, answer)
+       VALUES ($1, $2, $3::jsonb)
+       ON CONFLICT (session_id, exam_question_id)
+       DO UPDATE SET answer = EXCLUDED.answer, updated_at = now()`,
+      [sessionId, examQuestionId, JSON.stringify(answer)],
+    );
+    return {
+      ok: true as const,
+      sessionId,
+      examQuestionId,
+      answer,
+      savedAt: new Date().toISOString(),
+      deadlineAt: session.deadline_at,
+    };
+  });
+  if ('expired' in result) {
+    throw new ApiError(
+      409,
+      'time_expired',
+      'Waktu ujian habis. Jawaban yang tersimpan tetap dinilai.',
+    );
+  }
+  return result;
 }
 
 export async function submitExamSession(db: Db, user: CurrentUser, sessionId: string) {
@@ -1213,10 +1250,25 @@ export async function recordExamEvent(
   body: Record<string, unknown>,
 ) {
   requireRole(user, ['student']);
-  const session = await ownSessionOrThrow(db, user, sessionId);
+  let session = await ownSessionOrThrow(db, user, sessionId);
+  session = await expireIfNeeded(db, session);
+  if (session.status !== 'in_progress') return { ok: true, ignored: true };
   const kind = str(body.kind);
   if (!EVENT_KINDS.includes(kind)) {
     throw validation(`Jenis kejadian harus salah satu: ${EVENT_KINDS.join(', ')}.`, 'kind');
+  }
+  const recent = await db.query<{ total: string; duplicate: string }>(
+    `SELECT count(*) AS total,
+            count(*) FILTER (
+              WHERE kind = $2 AND created_at > now() - interval '2 seconds'
+            ) AS duplicate
+     FROM exam_events
+     WHERE session_id = $1 AND created_at > now() - interval '1 minute'`,
+    [session.id, kind],
+  );
+  if (Number(recent.rows[0]?.duplicate ?? 0) > 0) return { ok: true, ignored: true };
+  if (Number(recent.rows[0]?.total ?? 0) >= 30) {
+    throw new ApiError(429, 'too_many_events', 'Terlalu banyak kejadian ujian dikirim. Tunggu sebentar.');
   }
   await db.query(
     'INSERT INTO exam_events (session_id, kind, detail) VALUES ($1, $2, $3)',
