@@ -86,6 +86,43 @@ interface RamadhanGroup {
   recordCount?: number;
 }
 
+interface ZakatEntry {
+  id: string;
+  programId: string;
+  studentId?: string | null;
+  studentName?: string | null;
+  direction: string;
+  kind: string;
+  partyName: string;
+  amountRupiah: number;
+  quantity?: number | null;
+  quantityUnit?: string | null;
+  paymentMethod: string;
+  transactionDate: string;
+  note?: string | null;
+  recordedByName?: string | null;
+}
+
+interface ZakatSummary {
+  penerimaanRupiah: number;
+  penyaluranRupiah: number;
+  saldoRupiah: number;
+  penerimaanCount: number;
+  penyaluranCount: number;
+  quantities: Record<string, { penerimaan: number; penyaluran: number; saldo: number }>;
+}
+
+const ZAKAT_KIND_LABELS: Record<string, string> = {
+  zakat_fitrah: 'Zakat Fitrah',
+  zakat_maal: 'Zakat Maal',
+  infak: 'Infak',
+  sedekah: 'Sedekah',
+};
+
+const ZAKAT_METHOD_LABELS: Record<string, string> = {
+  tunai: 'Tunai', transfer: 'Transfer', beras: 'Beras', barang: 'Barang', lainnya: 'Lainnya',
+};
+
 const PHASE_LABELS: Record<string, string> = {
   mandiri: 'Belajar Mandiri di Rumah',
   madrasah: 'Kegiatan di Madrasah',
@@ -239,7 +276,7 @@ function targetText(group: RamadhanGroup): string {
   return parts.join(' · ') || 'Target belum diatur';
 }
 
-type Tab = 'agenda' | 'kelompok' | 'jurnal' | 'rekap';
+type Tab = 'agenda' | 'kelompok' | 'jurnal' | 'zakat' | 'rekap';
 
 export function RamadhanPage({
   user,
@@ -573,6 +610,9 @@ export function RamadhanPage({
           },
         ]
       : []),
+    ...(isAdmin || isLeader
+      ? [{ id: 'zakat' as Tab, label: 'Zakat & Infak' }]
+      : []),
     {
       id: 'rekap',
       label: isGuardian ? 'Rekap Anak' : isStudent ? 'Rekap Saya' : 'Rekap & Ekspor',
@@ -864,6 +904,17 @@ export function RamadhanPage({
             />
           )}
 
+          {tab === 'zakat' && (isAdmin || isLeader) && (
+            <ZakatSection
+              key={program.id}
+              program={program}
+              students={students}
+              canWrite={isAdmin}
+              onNotice={setNotice}
+              onError={setError}
+            />
+          )}
+
           {tab === 'rekap' && (
             <RecapSection
               key={`${program.id}-${focusStudentId}`}
@@ -958,6 +1009,197 @@ export function RamadhanPage({
         />
       )}
     </section>
+  );
+}
+
+
+/* ================= Zakat & infak ================= */
+
+function rupiah(value: number): string {
+  return new Intl.NumberFormat('id-ID', {
+    style: 'currency', currency: 'IDR', maximumFractionDigits: 0,
+  }).format(value);
+}
+
+function ZakatSection({
+  program, students, canWrite, onNotice, onError,
+}: {
+  program: Program;
+  students: Row[];
+  canWrite: boolean;
+  onNotice: (message: string) => void;
+  onError: (message: string) => void;
+}) {
+  const [rows, setRows] = useState<ZakatEntry[]>([]);
+  const [summary, setSummary] = useState<ZakatSummary | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [dialog, setDialog] = useState<'create' | ZakatEntry | null>(null);
+  const [kind, setKind] = useState('');
+  const [direction, setDirection] = useState('');
+  const [search, setSearch] = useState('');
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const params = new URLSearchParams();
+      if (kind) params.set('kind', kind);
+      if (direction) params.set('direction', direction);
+      if (search.trim()) params.set('search', search.trim());
+      const suffix = params.toString() ? `?${params}` : '';
+      const result = await apiFetch<{ data: ZakatEntry[]; summary: ZakatSummary }>(
+        `/api/ramadhan/programs/${program.id}/zakat${suffix}`,
+      );
+      setRows(result.data ?? []);
+      setSummary(result.summary ?? null);
+    } catch (err) {
+      onError(errText(err, 'Gagal memuat pencatatan zakat/infak.'));
+    } finally {
+      setLoading(false);
+    }
+  }, [direction, kind, onError, program.id, search]);
+
+  useEffect(() => { void load(); }, [load]);
+
+  async function remove(row: ZakatEntry) {
+    if (!window.confirm(`Hapus catatan ${labelOf(ZAKAT_KIND_LABELS, row.kind)} dari ${row.partyName}?`)) return;
+    try {
+      await apiJson(`/api/ramadhan/zakat/${row.id}`, 'DELETE');
+      onNotice('Catatan zakat/infak dihapus.');
+      await load();
+    } catch (err) {
+      onError(errText(err, 'Gagal menghapus catatan.'));
+    }
+  }
+
+  return (
+    <section className="panel portal-panel" aria-labelledby="ramadhan-zakat">
+      <header>
+        <h2 id="ramadhan-zakat">Zakat & Infak</h2>
+        <div>
+          <button type="button" className="btn btn-ghost" onClick={() => void downloadFile(`/api/ramadhan/programs/${program.id}/zakat/export?format=csv`).catch((err) => onError(errText(err, 'Gagal ekspor CSV.')))}>Ekspor CSV</button>{' '}
+          <button type="button" className="btn btn-ghost" onClick={() => void downloadFile(`/api/ramadhan/programs/${program.id}/zakat/export?format=xlsx`).catch((err) => onError(errText(err, 'Gagal ekspor Excel.')))}>Ekspor Excel</button>{' '}
+          {canWrite && <button type="button" className="btn btn-primary" onClick={() => setDialog('create')}>Catat Transaksi</button>}
+        </div>
+      </header>
+      <p className="field-note">Penerimaan dan penyaluran zakat fitrah, zakat maal, infak, serta sedekah. Daftar ini hanya terlihat admin dan kepala/waka unit.</p>
+      {summary && (
+        <div className="header-chips" aria-label="Ringkasan zakat dan infak">
+          <span className="chip">Penerimaan {rupiah(summary.penerimaanRupiah)} ({summary.penerimaanCount})</span>
+          <span className="chip">Penyaluran {rupiah(summary.penyaluranRupiah)} ({summary.penyaluranCount})</span>
+          <span className="chip">Saldo uang {rupiah(summary.saldoRupiah)}</span>
+          {Object.entries(summary.quantities).map(([unit, value]) => (
+            <span key={unit} className="chip">Saldo {value.saldo.toLocaleString('id-ID')} {unit}</span>
+          ))}
+        </div>
+      )}
+      <div className="master-filters">
+        <label className="select-field">Jenis
+          <select value={kind} onChange={(e) => setKind(e.target.value)}>
+            <option value="">Semua jenis</option>
+            {Object.entries(ZAKAT_KIND_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select>
+        </label>
+        <label className="select-field">Arah
+          <select value={direction} onChange={(e) => setDirection(e.target.value)}>
+            <option value="">Penerimaan & penyaluran</option>
+            <option value="penerimaan">Penerimaan</option>
+            <option value="penyaluran">Penyaluran</option>
+          </select>
+        </label>
+        <label className="select-field">Cari nama
+          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Nama pemberi/penerima/siswa" />
+        </label>
+      </div>
+      {loading ? <p className="loading-note">Memuat catatan…</p> : rows.length === 0 ? (
+        <div className="empty-state"><h3>Belum ada catatan</h3><p>Catat penerimaan atau penyaluran pertama untuk program ini.</p></div>
+      ) : (
+        <div className="table-wrap"><table className="data-table">
+          <thead><tr><th>Tanggal</th><th>Arah</th><th>Jenis</th><th>Nama</th><th>Nominal / Barang</th><th>Cara</th><th>Catatan</th>{canWrite && <th>Aksi</th>}</tr></thead>
+          <tbody>{rows.map((row) => (
+            <tr key={row.id}>
+              <td>{fmtDateShort(row.transactionDate)}</td>
+              <td>{row.direction === 'penerimaan' ? 'Penerimaan' : 'Penyaluran'}</td>
+              <td>{labelOf(ZAKAT_KIND_LABELS, row.kind)}</td>
+              <td>{row.partyName}{row.studentName ? <small><br />Siswa: {row.studentName}</small> : null}</td>
+              <td>{row.amountRupiah > 0 ? rupiah(row.amountRupiah) : ''}{row.quantity ? `${row.amountRupiah > 0 ? ' + ' : ''}${row.quantity.toLocaleString('id-ID')} ${row.quantityUnit ?? ''}` : ''}</td>
+              <td>{labelOf(ZAKAT_METHOD_LABELS, row.paymentMethod)}</td>
+              <td>{row.note ?? '—'}</td>
+              {canWrite && <td><button type="button" className="btn btn-ghost btn-small" onClick={() => setDialog(row)}>Ubah</button>{' '}<button type="button" className="btn btn-ghost btn-small btn-danger" onClick={() => void remove(row)}>Hapus</button></td>}
+            </tr>
+          ))}</tbody>
+        </table></div>
+      )}
+      {dialog && (
+        <ZakatDialog
+          program={program}
+          students={students}
+          initial={dialog === 'create' ? null : dialog}
+          onClose={() => setDialog(null)}
+          onSaved={async () => { setDialog(null); onNotice('Catatan zakat/infak tersimpan.'); await load(); }}
+        />
+      )}
+    </section>
+  );
+}
+
+function ZakatDialog({
+  program, students, initial, onClose, onSaved,
+}: {
+  program: Program;
+  students: Row[];
+  initial: ZakatEntry | null;
+  onClose: () => void;
+  onSaved: () => Promise<void>;
+}) {
+  const [direction, setDirection] = useState(initial?.direction ?? 'penerimaan');
+  const [kind, setKind] = useState(initial?.kind ?? 'zakat_fitrah');
+  const [partyName, setPartyName] = useState(initial?.partyName ?? '');
+  const [studentId, setStudentId] = useState(initial?.studentId ?? '');
+  const [amountRupiah, setAmountRupiah] = useState(String(initial?.amountRupiah ?? 0));
+  const [quantity, setQuantity] = useState(initial?.quantity ? String(initial.quantity) : '');
+  const [quantityUnit, setQuantityUnit] = useState(initial?.quantityUnit ?? 'kg');
+  const [paymentMethod, setPaymentMethod] = useState(initial?.paymentMethod ?? 'tunai');
+  const [transactionDate, setTransactionDate] = useState(initial?.transactionDate ?? todayLocal());
+  const [note, setNote] = useState(initial?.note ?? '');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    setBusy(true); setError('');
+    const payload = {
+      direction, kind, partyName, studentId: studentId || null,
+      amountRupiah: Number(amountRupiah || 0),
+      quantity: quantity ? Number(quantity) : null,
+      quantityUnit: quantity ? quantityUnit : null,
+      paymentMethod, transactionDate, note: note || null,
+    };
+    try {
+      if (initial) await apiJson(`/api/ramadhan/zakat/${initial.id}`, 'PUT', payload);
+      else await apiJson(`/api/ramadhan/programs/${program.id}/zakat`, 'POST', payload);
+      await onSaved();
+    } catch (err) {
+      setError(errText(err, 'Gagal menyimpan catatan zakat/infak.'));
+    } finally { setBusy(false); }
+  }
+
+  return (
+    <Dialog title={initial ? 'Ubah Catatan Zakat/Infak' : 'Catat Zakat/Infak'} onClose={onClose} wide>
+      <form className="dialog-form" onSubmit={submit}>
+        <label>Arah transaksi<select value={direction} onChange={(e) => setDirection(e.target.value)}><option value="penerimaan">Penerimaan</option><option value="penyaluran">Penyaluran</option></select></label>
+        <label>Jenis<select value={kind} onChange={(e) => setKind(e.target.value)}>{Object.entries(ZAKAT_KIND_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+        <label className="wide">Nama pemberi/penerima<input required maxLength={200} value={partyName} onChange={(e) => setPartyName(e.target.value)} placeholder="Nama atau Hamba Allah" /></label>
+        <label className="wide">Siswa terkait (opsional)<select value={studentId} onChange={(e) => setStudentId(e.target.value)}><option value="">Tidak terhubung ke siswa</option>{students.map((student) => <option key={s(student.id)} value={s(student.id)}>{s(student.fullName)}</option>)}</select></label>
+        <label>Nominal rupiah<input type="number" min={0} step={1} value={amountRupiah} onChange={(e) => setAmountRupiah(e.target.value)} /></label>
+        <label>Tanggal<input required type="date" value={transactionDate} onChange={(e) => setTransactionDate(e.target.value)} /></label>
+        <label>Jumlah barang (opsional)<input type="number" min={0} step="0.001" value={quantity} onChange={(e) => setQuantity(e.target.value)} placeholder="mis. 2,5" /></label>
+        <label>Satuan<select value={quantityUnit} onChange={(e) => setQuantityUnit(e.target.value)} disabled={!quantity}><option value="kg">kg</option><option value="liter">liter</option><option value="paket">paket</option><option value="buah">buah</option></select></label>
+        <label>Cara pembayaran<select value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)}>{Object.entries(ZAKAT_METHOD_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+        <label className="wide">Catatan<textarea maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} /></label>
+        {error && <p className="alert alert-error wide" role="alert">{error}</p>}
+        <footer className="wide"><button type="button" className="btn btn-ghost" onClick={onClose}>Batal</button><button type="submit" className="btn btn-primary" disabled={busy}>{busy ? 'Menyimpan…' : 'Simpan Catatan'}</button></footer>
+      </form>
+    </Dialog>
   );
 }
 

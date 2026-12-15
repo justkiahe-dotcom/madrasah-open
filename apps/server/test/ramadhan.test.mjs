@@ -669,3 +669,62 @@ test('ubah/hapus program dan versi aplikasi 1.0.0', async () => {
   const info = await get('/api/info');
   assert.equal(info.body.version, '1.0.0');
 });
+
+test('zakat/infak: catat penerimaan-penyaluran, ringkasan, guard, ekspor', async () => {
+  const created = await api(
+    `/api/ramadhan/programs/${SEED_PROGRAM_MTS}/zakat`,
+    jsonOptions('POST', {
+      direction: 'penerimaan', kind: 'zakat_fitrah',
+      partyName: 'Keluarga Contoh', studentId: STUDENT_TIGA,
+      amountRupiah: 150000, quantity: 2.5, quantityUnit: 'kg',
+      paymentMethod: 'beras', transactionDate: '2027-03-10',
+      note: 'Contoh fiktif untuk pengujian.',
+    }, cookies.admin),
+  );
+  assert.equal(created.res.status, 201, JSON.stringify(created.body));
+  const entryId = created.body.data.id;
+  assert.equal(created.body.data.studentName, 'Siswa Contoh Tiga');
+
+  const distributed = await api(
+    `/api/ramadhan/programs/${SEED_PROGRAM_MTS}/zakat`,
+    jsonOptions('POST', {
+      direction: 'penyaluran', kind: 'zakat_fitrah',
+      partyName: 'Penerima Contoh', amountRupiah: 50000,
+      quantity: 2.5, quantityUnit: 'kg', paymentMethod: 'beras',
+      transactionDate: '2027-03-11',
+    }, cookies.admin),
+  );
+  assert.equal(distributed.res.status, 201, JSON.stringify(distributed.body));
+
+  const list = await get(
+    `/api/ramadhan/programs/${SEED_PROGRAM_MTS}/zakat`, cookies.kepala,
+  );
+  assert.equal(list.res.status, 200, JSON.stringify(list.body));
+  assert.equal(list.body.summary.penerimaanRupiah, 150000);
+  assert.equal(list.body.summary.penyaluranRupiah, 50000);
+  assert.equal(list.body.summary.saldoRupiah, 100000);
+  assert.equal(list.body.summary.quantities.kg.saldo, 0);
+
+  for (const cookie of [cookies.siti, cookies.tiga, cookies.ortu, cookies.bendahara]) {
+    const denied = await get(
+      `/api/ramadhan/programs/${SEED_PROGRAM_MTS}/zakat`, cookie,
+    );
+    assert.equal(denied.res.status, 403);
+  }
+  const leaderWrite = await api(
+    `/api/ramadhan/zakat/${entryId}`,
+    jsonOptions('PUT', {
+      direction: 'penerimaan', kind: 'infak', partyName: 'Diubah Kepala',
+      amountRupiah: 1, transactionDate: '2027-03-10',
+    }, cookies.kepala),
+  );
+  assert.equal(leaderWrite.res.status, 403);
+
+  const exported = await get(
+    `/api/ramadhan/programs/${SEED_PROGRAM_MTS}/zakat/export?format=csv`,
+    cookies.kepala,
+  );
+  assert.equal(exported.res.status, 200);
+  assert.match(exported.text, /Keluarga Contoh/);
+  assert.match(exported.text, /Penerima Contoh/);
+});
