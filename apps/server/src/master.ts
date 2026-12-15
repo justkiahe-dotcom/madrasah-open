@@ -119,7 +119,13 @@ export async function visibleUnitIds(
   if (
     ['madrasah_admin', 'principal', 'vice_curriculum', 'treasurer'].includes(user.role)
   ) {
-    return user.unitId ? [user.unitId] : null;
+    if (user.unitId) return [user.unitId];
+    if (!user.institutionId) return [];
+    const result = await db.query<{ id: string }>(
+      'SELECT id FROM units WHERE institution_id = $1',
+      [user.institutionId],
+    );
+    return result.rows.map((row) => row.id);
   }
   if (user.role === 'teacher') {
     const result = await db.query<{ unit_id: string }>(
@@ -154,6 +160,23 @@ export async function visibleUnitIds(
     [user.id],
   );
   return result.rows.map((row) => row.unit_id);
+}
+
+export async function assertUnitInInstitution(
+  db: Db,
+  institutionId: string,
+  unitId: string,
+): Promise<void> {
+  if (!isUuid(unitId)) {
+    throw new ApiError(400, 'validation', 'Unit tidak ditemukan.');
+  }
+  const result = await db.query(
+    'SELECT id FROM units WHERE id = $1 AND institution_id = $2',
+    [unitId, institutionId],
+  );
+  if (!result.rows[0]) {
+    throw new ApiError(403, 'forbidden', 'Unit ini di luar lembaga Anda.');
+  }
 }
 
 export function assertUnitVisible(
@@ -245,9 +268,11 @@ export async function updateUnit(
   body: Record<string, unknown>,
 ) {
   requireRole(user, ADMIN_ROLES);
+  const institutionId = await institutionOrThrow(db, user);
+  assertUnitVisible(await visibleUnitIds(db, user), unitId);
   const before = await db.query<Record<string, unknown>>(
-    `SELECT ${UNIT_COLUMNS} FROM units WHERE id = $1`,
-    [unitId],
+    `SELECT ${UNIT_COLUMNS} FROM units WHERE id = $1 AND institution_id = $2`,
+    [unitId, institutionId],
   );
   if (!before.rows[0]) throw new ApiError(404, 'not_found', 'Unit tidak ditemukan.');
   const name = requiredStr(body.name ?? before.rows[0].name, 'name', 'Nama unit');
@@ -262,7 +287,7 @@ export async function updateUnit(
     const result = await db.query(
       `UPDATE units SET name = $1, code = $2, npsn = $3, nsm = $4, address = $5,
               is_active = $6, updated_at = now()
-       WHERE id = $7 RETURNING ${UNIT_COLUMNS}`,
+       WHERE id = $7 AND institution_id = $8 RETURNING ${UNIT_COLUMNS}`,
       [
         name,
         code,
@@ -273,6 +298,7 @@ export async function updateUnit(
           : nullableStr(body.address),
         body.isActive === undefined ? before.rows[0].isActive : Boolean(body.isActive),
         unitId,
+        institutionId,
       ],
     );
     await audit(db, user, 'update', 'unit', unitId, before.rows[0], result.rows[0], unitId);
@@ -544,6 +570,7 @@ export async function createStudent(
   const data = studentPayload(body);
   const visible = await visibleUnitIds(db, user);
   assertUnitVisible(visible, data.unitId);
+  await assertUnitInInstitution(db, institutionId, data.unitId);
   try {
     const created = await db.transaction(async (tx) => {
       const result = await tx.query<{ id: string }>(
@@ -578,6 +605,7 @@ export async function updateStudent(
   const data = studentPayload({ ...before, ...body });
   const visible = await visibleUnitIds(db, user);
   assertUnitVisible(visible, data.unitId);
+  await assertUnitInInstitution(db, institutionId, data.unitId);
   try {
     await db.transaction(async (tx) => {
       await tx.query(
@@ -687,9 +715,11 @@ export async function getTeacher(db: Db, user: CurrentUser, id: string) {
   if (found) return found;
   // Guru tanpa unit tidak muncul di daftar terfilter unit; admin tetap boleh melihat.
   if (ADMIN_ROLES.includes(user.role)) {
+    const institutionId = await institutionOrThrow(db, user);
     const result = await db.query(
-      `SELECT ${TEACHER_SELECT} ${TEACHER_FROM} WHERE t.id = $1 GROUP BY t.id`,
-      [id],
+      `SELECT ${TEACHER_SELECT} ${TEACHER_FROM}
+       WHERE t.id = $1 AND t.institution_id = $2 GROUP BY t.id`,
+      [id, institutionId],
     );
     if (result.rows[0]) return result.rows[0];
   }
@@ -706,6 +736,9 @@ export async function createTeacher(
   const data = teacherPayload(body);
   const visible = await visibleUnitIds(db, user);
   data.unitIds.forEach((unitId) => assertUnitVisible(visible, unitId));
+  for (const unitId of data.unitIds) {
+    await assertUnitInInstitution(db, institutionId, unitId);
+  }
   try {
     const id = await db.transaction(async (tx) => {
       const result = await tx.query<{ id: string }>(
@@ -734,20 +767,23 @@ export async function updateTeacher(
   body: Record<string, unknown>,
 ) {
   requireRole(user, ADMIN_ROLES);
-  await institutionOrThrow(db, user);
+  const institutionId = await institutionOrThrow(db, user);
   const before = (await getTeacher(db, user, id)) as Record<string, unknown>;
   const data = teacherPayload({ ...before, ...body });
   const visible = await visibleUnitIds(db, user);
   data.unitIds.forEach((unitId) => assertUnitVisible(visible, unitId));
+  for (const unitId of data.unitIds) {
+    await assertUnitInInstitution(db, institutionId, unitId);
+  }
   try {
     await db.transaction(async (tx) => {
       await tx.query(
         `UPDATE teachers SET full_name=$1, nip=$2, nuptk=$3, phone_whatsapp=$4,
                 email=$5, employment_status=$6, is_active=$7, updated_at=now()
-         WHERE id=$8`,
+         WHERE id=$8 AND institution_id=$9`,
         [
           data.fullName, data.nip, data.nuptk, data.phoneWhatsapp, data.email,
-          data.employmentStatus, data.isActive, id,
+          data.employmentStatus, data.isActive, id, institutionId,
         ],
       );
       if (Array.isArray(body.unitIds)) await setTeacherUnits(tx, id, data.unitIds);
@@ -851,6 +887,23 @@ async function classPayload(
   if (!academicYearId) {
     throw new ApiError(409, 'setup_required', 'Tahun ajaran aktif belum diatur.');
   }
+  const academicYear = await db.query(
+    'SELECT id FROM academic_years WHERE id = $1 AND institution_id = $2',
+    [academicYearId, institutionId],
+  );
+  if (!academicYear.rows[0]) {
+    throw new ApiError(400, 'validation', 'Tahun ajaran tidak ditemukan di lembaga ini.');
+  }
+  const homeroomTeacherId = nullableStr(body.homeroomTeacherId);
+  if (homeroomTeacherId) {
+    const teacher = await db.query(
+      'SELECT id FROM teachers WHERE id = $1 AND institution_id = $2',
+      [homeroomTeacherId, institutionId],
+    );
+    if (!teacher.rows[0]) {
+      throw new ApiError(400, 'validation', 'Wali kelas tidak ditemukan di lembaga ini.');
+    }
+  }
   const capacity = body.capacity === '' || body.capacity == null ? null : Number(body.capacity);
   if (capacity !== null && (!Number.isInteger(capacity) || capacity <= 0)) {
     throw new ApiError(400, 'validation', 'Kapasitas rombel harus angka positif.');
@@ -860,7 +913,7 @@ async function classPayload(
     academicYearId,
     name: requiredStr(body.name, 'name', 'Nama rombel'),
     gradeLevel,
-    homeroomTeacherId: nullableStr(body.homeroomTeacherId),
+    homeroomTeacherId,
     capacity,
   };
 }

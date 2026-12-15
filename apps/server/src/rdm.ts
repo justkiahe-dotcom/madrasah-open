@@ -24,6 +24,7 @@ import {
   type UploadedPart,
 } from './files';
 import { ApiError } from './http';
+import { isPathInside } from './paths';
 import { isUuid, nullableStr, str, visibleUnitIds } from './master';
 import {
   assertStaffUnitVisible,
@@ -1157,7 +1158,7 @@ export async function downloadRdmExport(
   );
   if (!file.rows[0]) throw new ApiError(404, 'not_found', 'Berkas ekspor tidak ditemukan.');
   const absolute = path.resolve(dataDir, ...file.rows[0].relative_path.split('/'));
-  if (!absolute.startsWith(path.resolve(dataDir))) {
+  if (!isPathInside(dataDir, absolute)) {
     throw new ApiError(403, 'forbidden', 'Akses ditolak.');
   }
   let buffer: Buffer;

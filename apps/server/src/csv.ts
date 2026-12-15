@@ -42,7 +42,9 @@ export function parseCsv(text: string): string[][] {
 }
 
 function escapeCsv(value: unknown): string {
-  const text = value === null || value === undefined ? '' : String(value);
+  let text = value === null || value === undefined ? '' : String(value);
+  // Netralkan formula injection saat CSV dibuka di spreadsheet.
+  if (/^[\t\r ]*[=+\-@]/.test(text)) text = `'${text}`;
   return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 

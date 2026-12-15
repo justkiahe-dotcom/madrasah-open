@@ -10,6 +10,16 @@ async function main(): Promise<void> {
     console.error('DATABASE_URL belum diatur. Seed tidak bisa dijalankan.');
     process.exit(1);
   }
+  if (
+    process.env.NODE_ENV === 'production' &&
+    process.env.ALLOW_DEMO_SEED !== 'true'
+  ) {
+    console.error(
+      'Seed demo ditolak di produksi. Untuk instalasi sungguhan gunakan db:setup. ' +
+        'Bila ini memang server demo, jalankan ulang dengan ALLOW_DEMO_SEED=true.',
+    );
+    process.exit(1);
+  }
   const pool = getPool(config.databaseUrl);
   await runMigrations(pool);
   const seedFile = path.resolve(__dirname, '..', 'seed.sql');

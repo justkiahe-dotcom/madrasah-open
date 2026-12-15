@@ -129,8 +129,13 @@ function cookieValue(req: http.IncomingMessage, name: string): string | null {
   return null;
 }
 
-export function isSecureRequest(req: http.IncomingMessage, configSecure: boolean): boolean {
+export function isSecureRequest(
+  req: http.IncomingMessage,
+  configSecure: boolean,
+  trustProxy = false,
+): boolean {
   if (configSecure) return true;
+  if (!trustProxy) return false;
   const proto = req.headers['x-forwarded-proto'];
   return typeof proto === 'string' && proto.split(',')[0].trim() === 'https';
 }
@@ -204,13 +209,14 @@ export async function login(
   usernameInput: unknown,
   passwordInput: unknown,
   ttlDays: number,
+  trustProxy = false,
 ): Promise<{ user: CurrentUser; token: string }> {
   const username = typeof usernameInput === 'string' ? usernameInput.trim() : '';
   const password = typeof passwordInput === 'string' ? passwordInput : '';
   if (!username || !password) {
     throw new ApiError(400, 'validation', 'Nama pengguna dan kata sandi wajib diisi.');
   }
-  const ip = clientIp(req);
+  const ip = clientIp(req, trustProxy);
   const usernameLower = username.toLowerCase();
   await assertNotRateLimited(db, usernameLower, ip);
 
