@@ -223,8 +223,10 @@ import {
   deleteRamadhanEvent,
   deleteRamadhanGroup,
   deleteRamadhanProgram,
+  deleteRamadhanZakat,
   exportRamadhanAttendance,
   exportRamadhanRecap,
+  exportRamadhanZakat,
   getRamadhanCertificate,
   getRamadhanEventAttendance,
   getRamadhanGroup,
@@ -232,7 +234,9 @@ import {
   getRamadhanJournalClass,
   getRamadhanProgram,
   getRamadhanRecap,
+  createRamadhanZakat,
   listRamadhanPrograms,
+  listRamadhanZakat,
   notifyRamadhanEvent,
   removeRamadhanGroupMember,
   saveRamadhanEventAttendance,
@@ -241,6 +245,7 @@ import {
   updateRamadhanEvent,
   updateRamadhanGroup,
   updateRamadhanProgram,
+  updateRamadhanZakat,
   verifyRamadhanJournal,
 } from './ramadhan';
 import {
@@ -1481,6 +1486,37 @@ export function createApp(config: Config, deps: AppDeps = {}): http.Server {
         );
         if (ramadhanTemplateMatch && method === 'POST') {
           sendJson(res, 200, await applyRamadhanTemplate(database, user, ramadhanTemplateMatch[1]));
+          return;
+        }
+        const ramadhanZakatExportMatch = pathname.match(
+          /^\/api\/ramadhan\/programs\/([^/]+)\/zakat\/export$/,
+        );
+        if (ramadhanZakatExportMatch && method === 'GET') {
+          sendFile(res, await exportRamadhanZakat(database, user, ramadhanZakatExportMatch[1], url));
+          return;
+        }
+        const ramadhanZakatListMatch = pathname.match(
+          /^\/api\/ramadhan\/programs\/([^/]+)\/zakat$/,
+        );
+        if (ramadhanZakatListMatch && method === 'GET') {
+          sendJson(res, 200, await listRamadhanZakat(database, user, ramadhanZakatListMatch[1], url));
+          return;
+        }
+        if (ramadhanZakatListMatch && method === 'POST') {
+          const body = await readJson<Record<string, unknown>>(req);
+          sendJson(res, 201, await createRamadhanZakat(database, user, ramadhanZakatListMatch[1], body));
+          return;
+        }
+        const ramadhanZakatMatch = pathname.match(
+          /^\/api\/ramadhan\/zakat\/([^/]+)$/,
+        );
+        if (ramadhanZakatMatch && method === 'PUT') {
+          const body = await readJson<Record<string, unknown>>(req);
+          sendJson(res, 200, await updateRamadhanZakat(database, user, ramadhanZakatMatch[1], body));
+          return;
+        }
+        if (ramadhanZakatMatch && method === 'DELETE') {
+          sendJson(res, 200, await deleteRamadhanZakat(database, user, ramadhanZakatMatch[1]));
           return;
         }
         const ramadhanProgramMatch = pathname.match(

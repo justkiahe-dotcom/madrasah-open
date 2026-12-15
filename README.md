@@ -228,9 +228,10 @@ Sudah ada:
   berhenti berlangganan per orang tua, jam tenang, anti-duplikat per
   agenda). **Tanpa GPS dan tanpa selfie.** Jurnal kertas tetap jalan:
   guru wali/mentor atau orang tua (anak MI) bisa membantu input, dan
-  pengisinya tercatat apa adanya. Yang **belum** ada: **pencatatan
-  zakat/infak** (agenda kepanitiaan zakat/santunan saat ini hanya jadwal
-  kegiatan; pencatatannya fase berikutnya) dan kalender Hijriah otomatis.
+  pengisinya tercatat apa adanya. Pencatatan **zakat fitrah, zakat maal, infak, dan sedekah** tersedia
+  untuk penerimaan/penyaluran uang maupun barang, dengan ringkasan saldo
+  dan ekspor CSV/Excel khusus admin serta kepala/waka. Yang belum ada:
+  kalender Hijriah otomatis.
   Halaman webnya: admin mengelola program/agenda/kelompok/absensi/rekap,
   kepala/waka read-only, guru absensi + matriks jurnal rombelnya, siswa
   mengisi jurnal dari HP (antrean offline saat jaringan putus), orang tua
@@ -268,8 +269,7 @@ Sudah ada:
 
 Belum ada:
 
-1. Pencatatan zakat fitrah/infak Program Ramadhan (fase 1.5).
-2. Uji pasang di VPS sungguhan, template RDM asli diterima instalasi RDM,
+1. Uji pasang di VPS sungguhan, template RDM asli diterima instalasi RDM,
    dan madrasah pilot satu semester — versi 1.0.0 berarti lima batch
    fitur urutan pengembangan selesai dan teruji otomatis, bukan sudah
    terbukti di madrasah sungguhan.

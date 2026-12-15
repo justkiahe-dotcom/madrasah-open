@@ -55,8 +55,7 @@ import {
  *   apa pun: rekap deskriptif tanpa skor, tanpa peringkat/leaderboard.
  * - Tanpa GPS/selfie. Jurnal kertas tetap bisa dibantu input guru
  *   (filled_by_role='teacher') atau orang tua untuk anak MI.
- * - Pencatatan zakat/infak BELUM ada (fase berikutnya); agenda
- *   kepanitiaan zakat/santunan hanya jadwal kegiatan.
+ * - Pencatatan zakat/infak hanya untuk admin dan kepala/waka unit.
  */
 
 const PHASE_KINDS = ['mandiri', 'madrasah', 'libur', 'masuk'];
@@ -572,7 +571,7 @@ const TEMPLATE_EVENTS: Record<string, TemplateEvent[]> = {
     { kind: 'tadarus', title: 'Tadarus kelompok khataman', dayOffset: 0, startTime: '07:15', endTime: '08:00', audience: 'muslim', description: 'Tadarus kelompok menuju khataman (contoh templat).' },
     { kind: 'kajian', title: 'Kajian tematik', dayOffset: 1, startTime: '08:00', endTime: '09:30', audience: 'muslim', description: 'Kajian tematik Ramadhan untuk siswa MA (contoh templat).' },
     { kind: 'kultum', title: 'Kultum siswa/safari dakwah', dayOffset: 2, startTime: '19:30', endTime: '20:30', audience: 'muslim', description: 'Kultum siswa dan safari dakwah ke masjid sekitar (contoh templat).' },
-    { kind: 'santunan', title: 'Kepanitiaan siswa (panitia zakat/santunan)', dayOffset: 3, startTime: '08:00', endTime: '11:00', audience: 'semua', description: 'Siswa menjadi panitia kegiatan zakat/santunan. Ini hanya agenda kepanitiaan; pencatatan zakat/infak belum tersedia di aplikasi (contoh templat).' },
+    { kind: 'santunan', title: 'Kepanitiaan siswa (panitia zakat/santunan)', dayOffset: 3, startTime: '08:00', endTime: '11:00', audience: 'semua', description: 'Siswa menjadi panitia kegiatan zakat/santunan. Pencatatan penerimaan dan penyaluran dilakukan di tab Zakat & Infak (contoh templat).' },
     { kind: 'buka_bersama', title: 'Buka bersama & santunan', dayOffset: 4, startTime: '16:30', endTime: '19:30', audience: 'semua', description: 'Buka puasa bersama dan santunan (contoh templat).' },
     { kind: 'itikaf', title: "I'tikaf terbimbing (10 malam terakhir, opsional)", dayOffset: 6, startTime: '21:00', endTime: '23:00', audience: 'muslim', description: "I'tikaf terbimbing pada 10 malam terakhir, opsional dan dengan izin orang tua (contoh templat). Sesuaikan tanggalnya ke 10 malam terakhir." },
   ],
@@ -2397,4 +2396,306 @@ export async function getRamadhanCertificate(
     },
     recap: rows.find((row) => row.studentId === student.id) ?? null,
   };
+}
+
+/* ================= Zakat & infak ================= */
+
+const ZAKAT_DIRECTIONS = ['penerimaan', 'penyaluran'];
+const ZAKAT_KINDS = ['zakat_fitrah', 'zakat_maal', 'infak', 'sedekah'];
+const ZAKAT_METHODS = ['tunai', 'transfer', 'beras', 'barang', 'lainnya'];
+const ZAKAT_UNITS = ['kg', 'liter', 'paket', 'buah'];
+
+interface ZakatRow {
+  id: string;
+  program_id: string;
+  student_id: string | null;
+  student_name: string | null;
+  direction: string;
+  kind: string;
+  party_name: string;
+  amount_rupiah: string | number;
+  quantity: string | number | null;
+  quantity_unit: string | null;
+  payment_method: string;
+  transaction_date: string;
+  note: string | null;
+  recorded_by: string | null;
+  recorded_by_name: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+const ZAKAT_SELECT = `
+  z.id, z.program_id, z.student_id, s.full_name AS student_name,
+  z.direction, z.kind, z.party_name, z.amount_rupiah, z.quantity,
+  z.quantity_unit, z.payment_method,
+  to_char(z.transaction_date, 'YYYY-MM-DD') AS transaction_date,
+  z.note, z.recorded_by, u.display_name AS recorded_by_name,
+  z.created_at, z.updated_at`;
+const ZAKAT_FROM = `
+  FROM ramadhan_zakat_entries z
+  LEFT JOIN students s ON s.id = z.student_id
+  LEFT JOIN users u ON u.id = z.recorded_by`;
+
+function mapZakat(row: ZakatRow) {
+  return {
+    id: row.id,
+    programId: row.program_id,
+    studentId: row.student_id,
+    studentName: row.student_name,
+    direction: row.direction,
+    kind: row.kind,
+    partyName: row.party_name,
+    amountRupiah: Number(row.amount_rupiah),
+    quantity: row.quantity === null ? null : Number(row.quantity),
+    quantityUnit: row.quantity_unit,
+    paymentMethod: row.payment_method,
+    transactionDate: row.transaction_date,
+    note: row.note,
+    recordedBy: row.recorded_by,
+    recordedByName: row.recorded_by_name,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+async function assertCanReadZakat(
+  db: Db, user: CurrentUser, program: ProgramRow,
+): Promise<void> {
+  if (!isAdmin(user) && !isReadOnlyStaff(user)) {
+    throw forbidden('Pencatatan zakat/infak hanya untuk admin dan kepala/waka unit terkait.');
+  }
+  await assertStaffUnitVisible(db, user, program.unit_id);
+}
+
+async function assertCanWriteZakat(
+  db: Db, user: CurrentUser, program: ProgramRow,
+): Promise<void> {
+  if (!isAdmin(user)) {
+    throw forbidden('Hanya admin unit terkait yang bisa mengubah pencatatan zakat/infak.');
+  }
+  await assertStaffUnitVisible(db, user, program.unit_id);
+}
+
+async function zakatRows(db: Db, programId: string, url?: URL) {
+  const params: unknown[] = [programId];
+  const where = ['z.program_id = $1'];
+  const kind = str(url?.searchParams.get('kind'));
+  const direction = str(url?.searchParams.get('direction'));
+  const search = str(url?.searchParams.get('search'));
+  if (kind) {
+    if (!ZAKAT_KINDS.includes(kind)) throw validation('Jenis zakat/infak tidak valid.', 'kind');
+    params.push(kind);
+    where.push(`z.kind = $${params.length}`);
+  }
+  if (direction) {
+    if (!ZAKAT_DIRECTIONS.includes(direction)) {
+      throw validation('Arah transaksi tidak valid.', 'direction');
+    }
+    params.push(direction);
+    where.push(`z.direction = $${params.length}`);
+  }
+  if (search) {
+    params.push(`%${search.replace(/[%_\\]/g, '\\$&')}%`);
+    where.push(`(z.party_name ILIKE $${params.length} OR s.full_name ILIKE $${params.length})`);
+  }
+  const result = await db.query<ZakatRow>(
+    `SELECT ${ZAKAT_SELECT} ${ZAKAT_FROM}
+     WHERE ${where.join(' AND ')}
+     ORDER BY z.transaction_date DESC, z.created_at DESC`,
+    params,
+  );
+  return result.rows.map(mapZakat);
+}
+
+function zakatSummary(rows: ReturnType<typeof mapZakat>[]) {
+  const summary = {
+    penerimaanRupiah: 0,
+    penyaluranRupiah: 0,
+    saldoRupiah: 0,
+    penerimaanCount: 0,
+    penyaluranCount: 0,
+    byKind: {} as Record<string, { penerimaanRupiah: number; penyaluranRupiah: number; count: number }>,
+    quantities: {} as Record<string, { penerimaan: number; penyaluran: number; saldo: number }>,
+  };
+  for (const row of rows) {
+    const kind = summary.byKind[row.kind] ?? {
+      penerimaanRupiah: 0, penyaluranRupiah: 0, count: 0,
+    };
+    kind.count += 1;
+    if (row.direction === 'penerimaan') {
+      summary.penerimaanRupiah += row.amountRupiah;
+      summary.penerimaanCount += 1;
+      kind.penerimaanRupiah += row.amountRupiah;
+    } else {
+      summary.penyaluranRupiah += row.amountRupiah;
+      summary.penyaluranCount += 1;
+      kind.penyaluranRupiah += row.amountRupiah;
+    }
+    summary.byKind[row.kind] = kind;
+    if (row.quantity !== null && row.quantityUnit) {
+      const quantity = summary.quantities[row.quantityUnit] ?? {
+        penerimaan: 0, penyaluran: 0, saldo: 0,
+      };
+      if (row.direction === 'penerimaan') quantity.penerimaan += row.quantity;
+      else quantity.penyaluran += row.quantity;
+      quantity.saldo = quantity.penerimaan - quantity.penyaluran;
+      summary.quantities[row.quantityUnit] = quantity;
+    }
+  }
+  summary.saldoRupiah = summary.penerimaanRupiah - summary.penyaluranRupiah;
+  return summary;
+}
+
+export async function listRamadhanZakat(
+  db: Db, user: CurrentUser, programId: string, url: URL,
+) {
+  const program = await programOrThrow(db, programId);
+  await assertCanReadZakat(db, user, program);
+  const rows = await zakatRows(db, program.id, url);
+  const allRows = await zakatRows(db, program.id);
+  return { data: rows, summary: zakatSummary(allRows) };
+}
+
+async function zakatPayload(
+  db: Db, program: ProgramRow, body: Record<string, unknown>,
+) {
+  const direction = enumValue(body.direction, ZAKAT_DIRECTIONS, 'direction', 'Arah transaksi');
+  const kind = enumValue(body.kind, ZAKAT_KINDS, 'kind', 'Jenis');
+  const partyName = requiredStr(body.partyName, 'partyName', 'Nama pemberi/penerima');
+  if (partyName.length > 200) throw validation('Nama pemberi/penerima maksimal 200 karakter.', 'partyName');
+  const amountRupiah = intValue(body.amountRupiah, 'amountRupiah', 'Nominal rupiah', {
+    min: 0, max: 1000000000000, fallback: 0,
+  });
+  let quantity: number | null = null;
+  if (body.quantity !== undefined && body.quantity !== null && body.quantity !== '') {
+    quantity = Number(body.quantity);
+    if (!Number.isFinite(quantity) || quantity <= 0 || quantity > 1000000) {
+      throw validation('Jumlah barang harus lebih dari 0 dan maksimal 1.000.000.', 'quantity');
+    }
+    quantity = Math.round(quantity * 1000) / 1000;
+  }
+  const quantityUnit = quantity === null
+    ? null
+    : enumValue(body.quantityUnit, ZAKAT_UNITS, 'quantityUnit', 'Satuan barang');
+  if (amountRupiah === 0 && quantity === null) {
+    throw validation('Isi nominal rupiah atau jumlah barang.', 'amountRupiah');
+  }
+  const paymentMethod = enumValue(
+    body.paymentMethod, ZAKAT_METHODS, 'paymentMethod', 'Cara pembayaran', 'tunai',
+  );
+  const transactionDate = validDate(body.transactionDate, 'transactionDate', 'Tanggal transaksi');
+  const note = nullableStr(body.note);
+  if (note && note.length > 1000) throw validation('Catatan maksimal 1.000 karakter.', 'note');
+  const studentId = nullableStr(body.studentId);
+  if (studentId) {
+    if (!isUuid(studentId)) throw validation('studentId tidak valid.', 'studentId');
+    const student = await db.query<{ id: string }>(
+      'SELECT id FROM students WHERE id = $1 AND unit_id = $2',
+      [studentId, program.unit_id],
+    );
+    if (!student.rows[0]) {
+      throw validation('Siswa tidak ditemukan di unit program ini.', 'studentId');
+    }
+  }
+  return {
+    direction, kind, partyName, amountRupiah, quantity, quantityUnit,
+    paymentMethod, transactionDate, note, studentId,
+  };
+}
+
+async function zakatOrThrow(db: Db, id: string): Promise<ZakatRow> {
+  if (!isUuid(id)) throw new ApiError(404, 'not_found', 'Catatan zakat/infak tidak ditemukan.');
+  const result = await db.query<ZakatRow>(
+    `SELECT ${ZAKAT_SELECT} ${ZAKAT_FROM} WHERE z.id = $1`,
+    [id],
+  );
+  if (!result.rows[0]) {
+    throw new ApiError(404, 'not_found', 'Catatan zakat/infak tidak ditemukan.');
+  }
+  return result.rows[0];
+}
+
+export async function createRamadhanZakat(
+  db: Db, user: CurrentUser, programId: string, body: Record<string, unknown>,
+) {
+  const program = await programOrThrow(db, programId);
+  await assertCanWriteZakat(db, user, program);
+  const payload = await zakatPayload(db, program, body);
+  const result = await db.query<{ id: string }>(
+    `INSERT INTO ramadhan_zakat_entries
+       (program_id, student_id, direction, kind, party_name, amount_rupiah,
+        quantity, quantity_unit, payment_method, transaction_date, note, recorded_by)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id`,
+    [
+      program.id, payload.studentId, payload.direction, payload.kind,
+      payload.partyName, payload.amountRupiah, payload.quantity,
+      payload.quantityUnit, payload.paymentMethod, payload.transactionDate,
+      payload.note, user.id,
+    ],
+  );
+  const created = mapZakat(await zakatOrThrow(db, result.rows[0].id));
+  await audit(db, user, 'create', 'ramadhan_zakat', created.id, null, created, program.unit_id);
+  return { data: created };
+}
+
+export async function updateRamadhanZakat(
+  db: Db, user: CurrentUser, id: string, body: Record<string, unknown>,
+) {
+  const existing = await zakatOrThrow(db, id);
+  const program = await programOrThrow(db, existing.program_id);
+  await assertCanWriteZakat(db, user, program);
+  const payload = await zakatPayload(db, program, body);
+  await db.query(
+    `UPDATE ramadhan_zakat_entries SET student_id=$1, direction=$2, kind=$3,
+            party_name=$4, amount_rupiah=$5, quantity=$6, quantity_unit=$7,
+            payment_method=$8, transaction_date=$9, note=$10, updated_at=now()
+     WHERE id=$11`,
+    [
+      payload.studentId, payload.direction, payload.kind, payload.partyName,
+      payload.amountRupiah, payload.quantity, payload.quantityUnit,
+      payload.paymentMethod, payload.transactionDate, payload.note, id,
+    ],
+  );
+  const updated = mapZakat(await zakatOrThrow(db, id));
+  await audit(
+    db, user, 'update', 'ramadhan_zakat', id, mapZakat(existing), updated, program.unit_id,
+  );
+  return { data: updated };
+}
+
+export async function deleteRamadhanZakat(
+  db: Db, user: CurrentUser, id: string,
+) {
+  const existing = await zakatOrThrow(db, id);
+  const program = await programOrThrow(db, existing.program_id);
+  await assertCanWriteZakat(db, user, program);
+  await db.query('DELETE FROM ramadhan_zakat_entries WHERE id = $1', [id]);
+  await audit(
+    db, user, 'delete', 'ramadhan_zakat', id, mapZakat(existing), null, program.unit_id,
+  );
+  return { data: { id, deleted: true } };
+}
+
+export async function exportRamadhanZakat(
+  db: Db, user: CurrentUser, programId: string, url: URL,
+) {
+  const program = await programOrThrow(db, programId);
+  await assertCanReadZakat(db, user, program);
+  const rows = await zakatRows(db, program.id, url);
+  return fileResult(
+    exportFormat(url), 'Zakat dan Infak',
+    `zakat-infak-ramadhan-${program.hijri_year}-${program.unit_level.toLowerCase()}`,
+    [
+      'tanggal', 'arah', 'jenis', 'nama_pemberi_penerima', 'siswa_terkait',
+      'nominal_rupiah', 'jumlah_barang', 'satuan', 'cara_pembayaran',
+      'catatan', 'dicatat_oleh',
+    ],
+    rows.map((row) => [
+      row.transactionDate, row.direction, row.kind, row.partyName,
+      row.studentName ?? '', row.amountRupiah, row.quantity ?? '',
+      row.quantityUnit ?? '', row.paymentMethod, row.note ?? '',
+      row.recordedByName ?? '',
+    ]),
+  );
 }
