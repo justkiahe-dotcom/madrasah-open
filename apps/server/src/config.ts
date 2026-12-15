@@ -11,6 +11,8 @@ export interface Config {
   webDist: string;
   sessionTtlDays: number;
   cookieSecure: boolean;
+  /** Percaya X-Forwarded-For/Proto hanya bila di belakang reverse proxy tepercaya. */
+  trustProxy?: boolean;
   /** Folder data persisten (unggahan di <dataDir>/uploads). */
   dataDir: string;
   /** Batas ukuran satu berkas unggahan, dalam byte. */
@@ -52,6 +54,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     webDist: env.WEB_DIST ?? path.resolve(__dirname, '..', '..', 'web', 'dist'),
     sessionTtlDays,
     cookieSecure: env.COOKIE_SECURE === 'true',
+    trustProxy: env.TRUST_PROXY === 'true',
     // Di Docker DATA_DIR=/data (volume app_data). Untuk pengembangan lokal
     // bawaan ./data relatif folder kerja server (sudah di .gitignore).
     dataDir: env.DATA_DIR?.trim()

@@ -22,7 +22,8 @@
     "start": "node dist/index.js",
     "test": "tsc -p tsconfig.json && node --test \"test/*.test.js\" \"test/*.test.mjs\"",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "db:reset-admin": "node dist/reset-admin-cli.js"
+    "db:reset-admin": "node dist/reset-admin-cli.js",
+    "db:setup": "node dist/setup-cli.js"
   },
   "type": "commonjs",
   "version": "0.7.0"

@@ -14,7 +14,8 @@
     "dev:web": "npm run dev --workspace=@madrasah-open/web",
     "test": "npm run test --workspace=@madrasah-open/server",
     "typecheck": "npm run typecheck --workspaces --if-present",
-    "db:reset-admin": "npm run db:reset-admin --workspace=@madrasah-open/server"
+    "db:reset-admin": "npm run db:reset-admin --workspace=@madrasah-open/server",
+    "db:setup": "npm run db:setup --workspace=@madrasah-open/server"
   },
   "version": "0.7.0",
   "workspaces": [
