@@ -363,7 +363,7 @@ aktifkan backup otomatis di menu **Sistem & Backup** (lihat panduan di bawah).
 
 ## Backup, restore, dan update (menu Sistem & Backup)
 
-Menu **Sistem & Backup** hanya untuk Admin Sistem (Kepala Madrasah melihat
+Menu **Sistem & Backup** untuk Admin Sistem atau Admin Madrasah tingkat lembaga, termasuk admin pertama hasil `db:setup` (Kepala Madrasah melihat
 ringkasannya saja). Dashboard admin juga menampilkan status backup terakhir
 dan pemberitahuan bila update tersedia.
 

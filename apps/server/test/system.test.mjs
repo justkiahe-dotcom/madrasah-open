@@ -109,7 +109,8 @@ before(async () => {
     `INSERT INTO users (id, institution_id, unit_id, username, password_hash, display_name, role) VALUES
      ('40000000-0000-4000-8000-000000000061', $1, $2, 'kepala.mts', $3, 'Kepala MTs', 'principal'),
      ('40000000-0000-4000-8000-000000000062', $1, NULL, 'guru.siti', $3, 'Siti Contoh', 'teacher'),
-     ('40000000-0000-4000-8000-000000000060', $1, $2, 'admin.mts', $3, 'Admin MTs', 'madrasah_admin')`,
+     ('40000000-0000-4000-8000-000000000060', $1, $2, 'admin.mts', $3, 'Admin MTs', 'madrasah_admin'),
+     ('40000000-0000-4000-8000-000000000063', $1, NULL, 'admin.lembaga', $3, 'Admin Lembaga', 'madrasah_admin')`,
     [INSTITUTION, MTS, hash],
   );
 
@@ -142,13 +143,14 @@ before(async () => {
   cookies.kepala = await login('kepala.mts', 'kata-sandi-uji-123');
   cookies.guru = await login('guru.siti', 'kata-sandi-uji-123');
   cookies.adminMts = await login('admin.mts', 'kata-sandi-uji-123');
+  cookies.adminLembaga = await login('admin.lembaga', 'kata-sandi-uji-123');
 });
 
 after(async () => {
   if (server) await new Promise((resolve) => server.close(resolve));
 });
 
-test('guard role: kepala hanya-lihat, guru/admin madrasah ditolak', async () => {
+test('guard role: kepala hanya-lihat, admin unit ditolak, admin lembaga boleh', async () => {
   const status = await get('/api/system/status', cookies.kepala);
   assert.equal(status.res.status, 200, JSON.stringify(status.body));
   assert.equal(status.body.canManage, false);
@@ -169,6 +171,13 @@ test('guard role: kepala hanya-lihat, guru/admin madrasah ditolak', async () => 
     403,
   );
   assert.equal((await get('/api/system/status')).res.status, 401);
+
+  // Admin pertama hasil db:setup adalah madrasah_admin tanpa unit; ia wajib
+  // bisa mengelola backup instalasi produksinya sendiri.
+  const lembagaStatus = await get('/api/system/status', cookies.adminLembaga);
+  assert.equal(lembagaStatus.res.status, 200, JSON.stringify(lembagaStatus.body));
+  assert.equal(lembagaStatus.body.canManage, true);
+  assert.equal((await get('/api/system/backups', cookies.adminLembaga)).res.status, 200);
 });
 
 test('buat backup, unduh, manifest+checksum benar', async () => {
@@ -266,6 +275,7 @@ test('roundtrip: ubah data+berkas, restore, data kembali, sesi dicabut', async (
   // Pengguna hasil restore tetap ada; kepala/guru yang dibuat sebelum
   // backup ikut kembali, login ulang mereka untuk tes berikutnya.
   cookies.kepala = await login('kepala.mts', 'kata-sandi-uji-123');
+  cookies.adminLembaga = await login('admin.lembaga', 'kata-sandi-uji-123');
 
   const status = await get('/api/system/status', cookies.admin);
   assert.equal(status.res.status, 200);
@@ -412,4 +422,26 @@ test('hapus backup dan versi aplikasi 0.9.0', async () => {
   );
   const info = await get('/api/info');
   assert.equal(info.body.version, '0.9.0');
+});
+
+test('admin lembaga hasil setup bisa buat, unduh, atur, dan restore backup', async () => {
+  const created = await api(
+    '/api/system/backups', jsonOptions('POST', {}, cookies.adminLembaga),
+  );
+  assert.equal(created.res.status, 201, JSON.stringify(created.body));
+  const download = await get(
+    `/api/system/backups/${created.body.data.id}/download`, cookies.adminLembaga,
+  );
+  assert.equal(download.res.status, 200);
+  const settings = await api('/api/system/settings', jsonOptions('PUT', {
+    backupEnabled: true, backupTime: '02:00', backupRetention: 7,
+    updateCheckEnabled: true,
+  }, cookies.adminLembaga));
+  assert.equal(settings.res.status, 200, JSON.stringify(settings.body));
+  const restored = await api('/api/system/restore', {
+    method: 'POST',
+    headers: { Cookie: cookies.adminLembaga },
+    body: restoreForm(download.buffer, { confirm: 'RESTORE' }),
+  });
+  assert.equal(restored.res.status, 200, JSON.stringify(restored.body));
 });
