@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   apiFetch,
   apiJson,
@@ -146,7 +146,25 @@ export function QuestionPreview({ question }: { question: QuestionLike }) {
             {(options as Row[]).map((option, index) => (
               <li key={s(option.id) || index}>
                 <span className="option-letter">{String.fromCharCode(65 + index)}</span>
-                <RichText text={s(option.text)} />
+                <span className="option-body">
+                  <RichText text={s(option.text)} />
+                  {Boolean((option.image as Row | null)?.downloadUrl) && (
+                    <img
+                      className="option-image"
+                      src={s((option.image as Row).downloadUrl)}
+                      alt={`Gambar pilihan ${String.fromCharCode(65 + index)}`}
+                      loading="lazy"
+                    />
+                  )}
+                  {!option.image && Boolean(option.imageFileId) && (
+                    <img
+                      className="option-image"
+                      src={`/api/files/${s(option.imageFileId)}`}
+                      alt={`Gambar pilihan ${String.fromCharCode(65 + index)}`}
+                      loading="lazy"
+                    />
+                  )}
+                </span>
               </li>
             ))}
           </ol>
@@ -166,7 +184,17 @@ export function QuestionPreview({ question }: { question: QuestionLike }) {
               {(((options as Row).left as Row[]) ?? []).map((item, index) => (
                 <li key={s(item.id) || index}>
                   <span className="option-letter">{index + 1}</span>
-                  <RichText text={s(item.text)} />
+                  <span className="option-body">
+                    <RichText text={s(item.text)} />
+                    {Boolean(item.imageFileId) && (
+                      <img
+                        className="option-image"
+                        src={`/api/files/${s(item.imageFileId)}`}
+                        alt={`Gambar kiri ${index + 1}`}
+                        loading="lazy"
+                      />
+                    )}
+                  </span>
                 </li>
               ))}
             </ol>
@@ -174,7 +202,17 @@ export function QuestionPreview({ question }: { question: QuestionLike }) {
               {(((options as Row).right as Row[]) ?? []).map((item, index) => (
                 <li key={s(item.id) || index}>
                   <span className="option-letter">{String.fromCharCode(65 + index)}</span>
-                  <RichText text={s(item.text)} />
+                  <span className="option-body">
+                    <RichText text={s(item.text)} />
+                    {Boolean(item.imageFileId) && (
+                      <img
+                        className="option-image"
+                        src={`/api/files/${s(item.imageFileId)}`}
+                        alt={`Gambar kanan ${String.fromCharCode(65 + index)}`}
+                        loading="lazy"
+                      />
+                    )}
+                  </span>
                 </li>
               ))}
             </ol>
@@ -678,7 +716,7 @@ function BankDetail({
           <h3>Bank ini belum punya soal</h3>
           <p>
             {canWrite
-              ? 'Tambah soal satu per satu, atau impor massal dari Excel/CSV memakai template.'
+              ? 'Tambah soal satu per satu, atau impor massal dari Word/Excel/CSV memakai template.'
               : 'Belum ada soal di bank ini.'}
           </p>
           {canWrite && (
@@ -687,7 +725,7 @@ function BankDetail({
                 + Tambah Soal
               </button>
               <button type="button" className="btn btn-ghost" onClick={() => setImporting(true)}>
-                Impor dari Excel/CSV
+                Impor dari Word/Excel
               </button>
             </div>
           )}
@@ -703,6 +741,9 @@ function BankDetail({
                   {DIFFICULTIES.find((d) => d.value === question.difficulty)?.label ?? s(question.difficulty)}
                 </span>
                 <span className="status-badge st-neutral">{s(question.points)} poin</span>
+                {Boolean(question.topic) && (
+                  <span className="status-badge st-neutral">Topik: {s(question.topic)}</span>
+                )}
                 {question.usedInExam === true && (
                   <span className="status-badge st-locked" title="Sudah dipakai ujian — duplikat untuk mengubah">
                     🔒 Terpakai ujian
@@ -785,6 +826,7 @@ function BankDetail({
 interface OptionDraft {
   id: string;
   text: string;
+  imageFileId?: string | null;
 }
 
 let optionSeq = 0;
@@ -809,6 +851,7 @@ function QuestionDialog({
       return (initial.options as Row[]).map((option) => ({
         id: s(option.id) || newOption().id,
         text: s(option.text),
+        imageFileId: s(option.imageFileId) || null,
       }));
     }
     return [newOption(), newOption(), newOption(), newOption()];
@@ -837,6 +880,7 @@ function QuestionDialog({
   const [explanation, setExplanation] = useState(s(initial?.explanation));
   const [difficulty, setDifficulty] = useState(s(initial?.difficulty) || 'sedang');
   const [points, setPoints] = useState(s(initial?.points) || '1');
+  const [topic, setTopic] = useState(s(initial?.topic));
   const [options, setOptions] = useState<OptionDraft[]>(initialOptions);
   const [correctIds, setCorrectIds] = useState<string[]>(() => {
     const answer = initial?.correctAnswer as Row | null;
@@ -883,9 +927,10 @@ function QuestionDialog({
       explanation: explanation || null,
       difficulty,
       points: Number(points),
+      topic: topic || null,
     };
     if (type === 'multiple_choice' || type === 'multiple_response') {
-      const filled = options.filter((option) => option.text.trim());
+      const filled = options.filter((option) => option.text.trim() || option.imageFileId);
       if (filled.length < 2) return 'Isi minimal dua pilihan jawaban.';
       const validCorrect = correctIds.filter((id) => filled.some((option) => option.id === id));
       if (type === 'multiple_choice' && validCorrect.length !== 1) {
@@ -1025,6 +1070,14 @@ function QuestionDialog({
                       )
                     }
                   />
+                  {Boolean(option.imageFileId) && (
+                    <img
+                      className="option-image option-image-small"
+                      src={`/api/files/${option.imageFileId}`}
+                      alt={`Gambar pilihan ${String.fromCharCode(65 + index)}`}
+                      loading="lazy"
+                    />
+                  )}
                   <button
                     type="button"
                     className="icon-btn"
@@ -1125,6 +1178,10 @@ function QuestionDialog({
         )}
 
         <label>
+          Topik/materi (opsional)
+          <input value={topic} onChange={(e) => setTopic(e.target.value)} placeholder="mis. Rukun Islam" />
+        </label>
+        <label>
           Poin
           <input required type="number" min={0} step="any" value={points} onChange={(e) => setPoints(e.target.value)} />
         </label>
@@ -1159,6 +1216,654 @@ function QuestionDialog({
 }
 
 function ImportQuestionsDialog({
+  bank,
+  onClose,
+  onImported,
+}: {
+  bank: Row;
+  onClose: () => void;
+  onImported: (message: string) => void;
+}) {
+  const [mode, setMode] = useState<'word' | 'excel'>('word');
+  return (
+    <Dialog title={`Impor Soal — ${s(bank.name)}`} onClose={onClose} wide>
+      <div className="import-body">
+        <div className="segmented" role="tablist" aria-label="Sumber impor">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === 'word'}
+            className={mode === 'word' ? 'aktif' : ''}
+            onClick={() => setMode('word')}
+          >
+            Dari Word (.docx)
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === 'excel'}
+            className={mode === 'excel' ? 'aktif' : ''}
+            onClick={() => setMode('excel')}
+          >
+            Dari Excel/CSV
+          </button>
+        </div>
+        {mode === 'word' ? (
+          <ImportWordSection bank={bank} onClose={onClose} onImported={onImported} />
+        ) : (
+          <ImportExcelSection bank={bank} onClose={onClose} onImported={onImported} />
+        )}
+      </div>
+    </Dialog>
+  );
+}
+
+interface WordRowState {
+  number: number;
+  status: string;
+  errors: string[];
+  warnings: string[];
+  duplicate: boolean;
+  include: boolean;
+  question: Row;
+}
+
+function ImportWordSection({
+  bank,
+  onClose,
+  onImported,
+}: {
+  bank: Row;
+  onClose: () => void;
+  onImported: (message: string) => void;
+}) {
+  const [file, setFile] = useState<File | null>(null);
+  const [rows, setRows] = useState<WordRowState[] | null>(null);
+  const [summary, setSummary] = useState<Row | null>(null);
+  const [defaultTopic, setDefaultTopic] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [result, setResult] = useState('');
+  const rowsRef = useRef<WordRowState[] | null>(null);
+  rowsRef.current = rows;
+  // Dialog ditutup lewat tombol X: gambar pratinjau yang belum terhubung
+  // soal dibersihkan (yang sudah tersimpan ditolak server, dibiarkan).
+  useEffect(
+    () => () => {
+      void cleanupImages(rowsRef.current);
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
+
+  function previewImageIds(list: WordRowState[]): string[] {
+    const ids = new Set<string>();
+    const collect = (value: unknown) => {
+      if (Array.isArray(value)) value.forEach(collect);
+      else if (value && typeof value === 'object') {
+        const record = value as Row;
+        if (record.imageFileId) ids.add(s(record.imageFileId));
+        Object.values(record).forEach(collect);
+      }
+    };
+    list.forEach((row) => collect(row.question));
+    return [...ids];
+  }
+
+  async function cleanupImages(list: WordRowState[] | null, keep: WordRowState[] = []) {
+    if (!list) return;
+    const keepIds = new Set(previewImageIds(keep));
+    for (const id of previewImageIds(list)) {
+      if (keepIds.has(id)) continue;
+      // Gambar pratinjau yang tidak jadi dipakai dihapus; yang sudah
+      // terhubung soal akan ditolak server (409) dan dibiarkan.
+      await apiFetch(`/api/files/${id}`, { method: 'DELETE' }).catch(() => undefined);
+    }
+  }
+
+  async function doPreview() {
+    if (!file) return;
+    setBusy(true);
+    setError('');
+    setResult('');
+    try {
+      const data = await apiRawFile<Row>(
+        `/api/question-banks/${s(bank.id)}/import-word/preview?filename=${encodeURIComponent(file.name)}`,
+        file,
+      );
+      const previewRows = ((data.rows as Row[]) ?? []).map((row) => ({
+        number: Number(row.number),
+        status: s(row.status),
+        errors: (row.errors as string[]) ?? [],
+        warnings: (row.warnings as string[]) ?? [],
+        duplicate: row.duplicate === true,
+        include: row.status !== 'gagal' && row.duplicate !== true,
+        question: (row.question as Row) ?? {},
+      }));
+      setRows(previewRows);
+      setSummary((data.summary as Row) ?? null);
+    } catch (err) {
+      setError(errText(err, 'Gagal membaca berkas Word.'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function updateRow(index: number, patch: Partial<WordRowState>) {
+    setRows((prev) =>
+      prev ? prev.map((row, i) => (i === index ? { ...row, ...patch } : row)) : prev,
+    );
+  }
+
+  function updateQuestion(index: number, patch: Row) {
+    setRows((prev) =>
+      prev
+        ? prev.map((row, i) =>
+            i === index ? { ...row, question: { ...row.question, ...patch } } : row,
+          )
+        : prev,
+    );
+  }
+
+  async function doConfirm() {
+    if (!rows) return;
+    setBusy(true);
+    setError('');
+    try {
+      const data = await apiJson<Row>(
+        `/api/question-banks/${s(bank.id)}/import-word/confirm`,
+        'POST',
+        {
+          filename: file?.name ?? '',
+          topic: defaultTopic || null,
+          rows: rows.map((row) => ({
+            number: row.number,
+            include: row.include,
+            question: row.question,
+          })),
+        },
+      );
+      const kept = rows.filter((row) => row.include);
+      await cleanupImages(rows, kept);
+      const failures = ((data.results as Row[]) ?? []).filter(
+        (item) => item.status === 'gagal',
+      );
+      onImported(
+        `Impor Word selesai: ${s(data.imported)} soal masuk ke ${s(bank.name)} (${s(bank.subjectName)} · ${s(bank.level)}), ${s(data.skipped)} dilewati.` +
+          (failures.length > 0
+            ? ` Gagal: ${failures.map((f) => `nomor ${s(f.number)} (${s(f.error)})`).join('; ')}`
+            : ''),
+      );
+    } catch (err) {
+      setError(errText(err, 'Gagal menyimpan hasil impor Word.'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const included = rows?.filter((row) => row.include).length ?? 0;
+
+  return (
+    <>
+      <ol className="import-steps">
+        <li>Unduh templat Word, atau pakai dokumen soal yang sudah ada.</li>
+        <li>Unggah berkas .docx untuk pratinjau — soal siap, perlu dicek, dan gagal ditandai.</li>
+        <li>Perbaiki kunci/tipe/teks di pratinjau, lalu simpan ke bank ini.</li>
+      </ol>
+      <details className="import-guide">
+        <summary>Format Word yang didukung</summary>
+        <ul>
+          <li>Soal diawali nomor: <code>1. Bunyi soal</code> (penomoran otomatis Word juga dibaca).</li>
+          <li>Pilihan <code>A.</code> sampai <code>E.</code>; kunci ditandai <code>*</code> di depan pilihan benar, pilihan ditebalkan, atau baris <code>Kunci: B</code> (PG kompleks: <code>Kunci: A,C</code>).</li>
+          <li>Tipe khusus sesudah nomor: <code>[PG-KOMPLEKS]</code>, <code>[BENAR-SALAH]</code> + <code>Kunci: Benar</code>, <code>[PENJODOHAN]</code> dengan baris <code>kiri = kanan</code>, <code>[ISIAN]</code> + <code>Kunci: jawaban</code>, <code>[ESSAY]</code>.</li>
+          <li>Bacaan bersama: awali <code>Bacaan untuk nomor 1-3:</code> lalu isi bacaan sebelum soal 1; bacaan ditempel ke soal-soal itu.</li>
+          <li>Per soal boleh ditambah baris <code>Topik:</code>, <code>Tingkat: mudah/sedang/sulit</code>, <code>Poin:</code>, <code>Pembahasan:</code>.</li>
+          <li>Gambar boleh ditempel di bunyi soal maupun di pilihan; teks Arab dan rumus Equation Word dibaca.</li>
+        </ul>
+      </details>
+      <div className="import-actions">
+        <button
+          type="button"
+          className="btn btn-ghost"
+          onClick={() =>
+            void downloadFile('/api/question-banks/import-template?format=docx').catch((err) =>
+              setError(errText(err, 'Gagal mengunduh templat Word.')),
+            )
+          }
+        >
+          Templat Word (.docx)
+        </button>
+      </div>
+      <label className="file-field">
+        Pilih berkas soal Word (.docx, maks 20 MB)
+        <input
+          type="file"
+          accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+          onChange={(e) => {
+            void cleanupImages(rows);
+            setFile(e.target.files?.[0] ?? null);
+            setRows(null);
+            setSummary(null);
+          }}
+        />
+        {file && <small>{file.name} · {fmtBytes(file.size)}</small>}
+      </label>
+      {error && <p className="alert alert-error" role="alert">{error}</p>}
+      {result && <p className="alert alert-ok" role="status">{result}</p>}
+
+      {rows && (
+        <div className="import-preview">
+          <p>
+            <strong>{s(summary?.siap ?? 0)} siap</strong>
+            {' · '}{s(summary?.perluDicek ?? 0)} perlu dicek
+            {' · '}{s(summary?.gagal ?? 0)} gagal
+            {' · '}{s(summary?.duplikat ?? 0)} duplikat
+            {' dari '}{s(summary?.total ?? rows.length)} soal.
+            {' '}Tujuan: <strong>{s(bank.name)}</strong> ({s(bank.subjectName)} · {s(bank.level)}
+            {bank.unitName ? ` · ${s(bank.unitName)}` : ''}).
+          </p>
+          <div className="word-import-defaults">
+            <label>
+              Topik untuk soal tanpa topik
+              <input
+                value={defaultTopic}
+                onChange={(e) => setDefaultTopic(e.target.value)}
+                placeholder="mis. Bab 3 — Puasa"
+              />
+            </label>
+            <label>
+              Tingkat kesulitan semua soal
+              <select
+                defaultValue=""
+                onChange={(e) => {
+                  const value = e.target.value;
+                  if (!value) return;
+                  setRows((prev) =>
+                    prev
+                      ? prev.map((row) => ({
+                          ...row,
+                          question: { ...row.question, difficulty: value },
+                        }))
+                      : prev,
+                  );
+                }}
+              >
+                <option value="">— sesuai berkas —</option>
+                {DIFFICULTIES.map((item) => (
+                  <option key={item.value} value={item.value}>{item.label}</option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <div className="word-rows">
+            {rows.map((row, index) => (
+              <WordPreviewRow
+                key={row.number}
+                row={row}
+                onToggle={(include) => updateRow(index, { include })}
+                onQuestion={(patch) => updateQuestion(index, patch)}
+              />
+            ))}
+          </div>
+        </div>
+      )}
+
+      <div className="dialog-footer">
+        <button
+          type="button"
+          className="btn btn-ghost"
+          onClick={() => {
+            void cleanupImages(rows);
+            onClose();
+          }}
+        >
+          Batal
+        </button>
+        {!rows ? (
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={!file || busy}
+            onClick={() => void doPreview()}
+          >
+            {busy ? 'Membaca…' : 'Pratinjau Impor Word'}
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={busy || included === 0}
+            onClick={() => void doConfirm()}
+          >
+            {busy ? 'Menyimpan…' : `Simpan ${included} Soal ke Bank`}
+          </button>
+        )}
+      </div>
+    </>
+  );
+}
+
+function WordPreviewRow({
+  row,
+  onToggle,
+  onQuestion,
+}: {
+  row: WordRowState;
+  onToggle: (include: boolean) => void;
+  onQuestion: (patch: Row) => void;
+}) {
+  const question = row.question;
+  const type = s(question.type);
+  const options = Array.isArray(question.options) ? (question.options as Row[]) : [];
+  const matching =
+    question.options && typeof question.options === 'object' && !Array.isArray(question.options)
+      ? (question.options as Row)
+      : null;
+  const correct = (question.correctAnswer as Row | null) ?? null;
+  const statusLabel =
+    row.status === 'siap' ? 'Siap' : row.status === 'gagal' ? 'Gagal' : 'Perlu dicek';
+  const statusClass =
+    row.status === 'siap'
+      ? 'status-badge st-graded'
+      : row.status === 'gagal'
+        ? 'status-badge st-absent'
+        : 'status-badge st-late';
+
+  function setOptionText(optionIndex: number, text: string) {
+    onQuestion({
+      options: options.map((option, i) => (i === optionIndex ? { ...option, text } : option)),
+    });
+  }
+
+  function toggleKey(optionId: string) {
+    if (type === 'multiple_choice') {
+      onQuestion({ correctAnswer: { optionId } });
+    } else {
+      const current = ((correct?.optionIds as string[]) ?? []).map(String);
+      onQuestion({
+        correctAnswer: {
+          optionIds: current.includes(optionId)
+            ? current.filter((id) => id !== optionId)
+            : [...current, optionId],
+        },
+      });
+    }
+  }
+
+  function changeType(nextType: string) {
+    const patch: Row = { type: nextType };
+    if (nextType === 'multiple_choice' || nextType === 'multiple_response') {
+      if (!Array.isArray(question.options) || options.length < 2) {
+        patch.options = ['A', 'B', 'C', 'D'].map((id) => ({ id, text: '', imageFileId: null }));
+      }
+      patch.correctAnswer =
+        nextType === 'multiple_choice' ? { optionId: '' } : { optionIds: [] };
+    } else if (nextType === 'true_false') {
+      patch.options = [
+        { id: 'true', text: 'Benar' },
+        { id: 'false', text: 'Salah' },
+      ];
+      patch.correctAnswer = { value: true };
+    } else if (nextType === 'matching') {
+      if (!matching) {
+        const left = [1, 2].map((n) => ({ id: `L${n}`, text: '', imageFileId: null }));
+        const right = [1, 2].map((n) => ({ id: `R${n}`, text: '', imageFileId: null }));
+        patch.options = { left, right };
+        patch.correctAnswer = { pairs: { L1: 'R1', L2: 'R2' } };
+      }
+    } else if (nextType === 'short_answer') {
+      patch.options = [];
+      patch.correctAnswer = { answers: [] };
+    } else {
+      patch.options = [];
+      patch.correctAnswer = null;
+    }
+    onQuestion(patch);
+  }
+
+  const pairs = (() => {
+    if (!matching) return [];
+    const left = (matching.left as Row[]) ?? [];
+    const right = (matching.right as Row[]) ?? [];
+    const pairMap = ((correct?.pairs as Record<string, string>) ?? {});
+    return left.map((item) => {
+      const match = right.find((r) => s(r.id) === pairMap[s(item.id)]);
+      return { left: item, rightText: match ? s(match.text) : '', rightId: match ? s(match.id) : '' };
+    });
+  })();
+
+  return (
+    <article className={`word-row word-row-${row.status}`}>
+      <header className="word-row-head">
+        <label className="check-label">
+          <input
+            type="checkbox"
+            checked={row.include}
+            onChange={(e) => onToggle(e.target.checked)}
+          />
+          <strong>Nomor {row.number}</strong>
+        </label>
+        <span className="kind-badge">{typeLabel(type)}</span>
+        <span className={statusClass}>{statusLabel}</span>
+        {row.duplicate && <span className="status-badge st-pending">Duplikat</span>}
+        <span className="word-row-stem" dir="auto">{s(question.stem).slice(0, 140)}</span>
+      </header>
+      {row.errors.length > 0 && (
+        <p className="import-errors">{row.errors.join(' ')}</p>
+      )}
+      {row.warnings.length > 0 && (
+        <p className="word-row-warnings">{row.warnings.join(' ')}</p>
+      )}
+      {row.duplicate && (
+        <p className="word-row-warnings">
+          Centang nomor ini bila tetap ingin menyimpan salinannya; kosongkan untuk melewati.
+        </p>
+      )}
+      <details open={row.status !== 'siap'}>
+        <summary>Periksa / perbaiki soal ini</summary>
+        <div className="word-row-editor">
+          <label>
+            Tipe soal
+            <select value={type} onChange={(e) => changeType(e.target.value)}>
+              {QUESTION_TYPES.map((item) => (
+                <option key={item.value} value={item.value}>{item.label}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Tingkat
+            <select
+              value={s(question.difficulty) || 'sedang'}
+              onChange={(e) => onQuestion({ difficulty: e.target.value })}
+            >
+              {DIFFICULTIES.map((item) => (
+                <option key={item.value} value={item.value}>{item.label}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Poin
+            <input
+              type="number"
+              min={0}
+              step="any"
+              value={s(question.points) || '1'}
+              onChange={(e) => onQuestion({ points: Number(e.target.value) })}
+            />
+          </label>
+          <label>
+            Topik
+            <input
+              value={s(question.topic)}
+              onChange={(e) => onQuestion({ topic: e.target.value || null })}
+              placeholder="Topik/materi"
+            />
+          </label>
+          <label className="wide">
+            Bunyi soal
+            <textarea
+              rows={3}
+              value={s(question.stem)}
+              dir="auto"
+              onChange={(e) => onQuestion({ stem: e.target.value })}
+            />
+          </label>
+          {Boolean((question.image as Row | null)?.downloadUrl) && (
+            <img
+              className="question-image wide"
+              src={s((question.image as Row).downloadUrl)}
+              alt={`Gambar soal nomor ${row.number}`}
+              loading="lazy"
+            />
+          )}
+
+          {(type === 'multiple_choice' || type === 'multiple_response') && (
+            <fieldset className="check-group wide">
+              <legend>
+                Pilihan — tandai {type === 'multiple_choice' ? 'satu kunci' : 'semua yang benar'}
+              </legend>
+              <div className="option-editor">
+                {options.map((option, optionIndex) => {
+                  const checked =
+                    type === 'multiple_choice'
+                      ? s(correct?.optionId) === s(option.id)
+                      : ((correct?.optionIds as string[]) ?? []).map(String).includes(s(option.id));
+                  return (
+                    <div key={s(option.id) || optionIndex} className="option-row">
+                      <label className="check-label option-check">
+                        <input
+                          type={type === 'multiple_choice' ? 'radio' : 'checkbox'}
+                          name={`kunci-word-${row.number}`}
+                          checked={checked}
+                          onChange={() => toggleKey(s(option.id))}
+                        />
+                        <span className="option-letter">{s(option.id)}</span>
+                      </label>
+                      <input
+                        value={s(option.text)}
+                        dir="auto"
+                        onChange={(e) => setOptionText(optionIndex, e.target.value)}
+                      />
+                      {Boolean((option.image as Row | null)?.downloadUrl) && (
+                        <img
+                          className="option-image option-image-small"
+                          src={s((option.image as Row).downloadUrl)}
+                          alt={`Gambar pilihan ${s(option.id)}`}
+                          loading="lazy"
+                        />
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </fieldset>
+          )}
+
+          {type === 'true_false' && (
+            <fieldset className="check-group wide">
+              <legend>Kunci jawaban</legend>
+              <label className="check-label">
+                <input
+                  type="radio"
+                  name={`tf-word-${row.number}`}
+                  checked={correct?.value === true}
+                  onChange={() => onQuestion({ correctAnswer: { value: true } })}
+                />
+                Benar
+              </label>
+              <label className="check-label">
+                <input
+                  type="radio"
+                  name={`tf-word-${row.number}`}
+                  checked={correct?.value === false}
+                  onChange={() => onQuestion({ correctAnswer: { value: false } })}
+                />
+                Salah
+              </label>
+            </fieldset>
+          )}
+
+          {type === 'matching' && matching && (
+            <fieldset className="check-group wide">
+              <legend>Pasangan yang benar</legend>
+              <div className="option-editor">
+                {pairs.map((pair, pairIndex) => (
+                  <div key={s(pair.left.id) || pairIndex} className="option-row matching-row">
+                    <input
+                      value={s(pair.left.text)}
+                      dir="auto"
+                      aria-label={`Kiri ${pairIndex + 1}`}
+                      onChange={(e) => {
+                        const left = ((matching.left as Row[]) ?? []).map((item, i) =>
+                          i === pairIndex ? { ...item, text: e.target.value } : item,
+                        );
+                        onQuestion({ options: { ...matching, left } });
+                      }}
+                    />
+                    <span aria-hidden="true">→</span>
+                    <input
+                      value={pair.rightText}
+                      dir="auto"
+                      aria-label={`Pasangan ${pairIndex + 1}`}
+                      onChange={(e) => {
+                        const right = ((matching.right as Row[]) ?? []).map((item) =>
+                          s(item.id) === pair.rightId ? { ...item, text: e.target.value } : item,
+                        );
+                        onQuestion({ options: { ...matching, right } });
+                      }}
+                    />
+                    {Boolean(pair.left.imageFileId) && (
+                      <img
+                        className="option-image option-image-small"
+                        src={`/api/files/${s(pair.left.imageFileId)}`}
+                        alt={`Gambar kiri ${pairIndex + 1}`}
+                        loading="lazy"
+                      />
+                    )}
+                  </div>
+                ))}
+              </div>
+            </fieldset>
+          )}
+
+          {type === 'short_answer' && (
+            <label className="wide">
+              Jawaban yang diterima (satu per baris)
+              <textarea
+                rows={2}
+                value={(((correct?.answers as string[]) ?? []).join('\n'))}
+                dir="auto"
+                onChange={(e) =>
+                  onQuestion({
+                    correctAnswer: {
+                      answers: e.target.value.split('\n').map((v) => v.trim()).filter(Boolean),
+                    },
+                  })
+                }
+              />
+            </label>
+          )}
+          {type === 'essay' && (
+            <p className="alert alert-warn wide" role="note">
+              Essay dinilai manual oleh guru; tidak ada kunci otomatis.
+            </p>
+          )}
+          <label className="wide">
+            Pembahasan (opsional)
+            <textarea
+              rows={2}
+              value={s(question.explanation)}
+              dir="auto"
+              onChange={(e) => onQuestion({ explanation: e.target.value || null })}
+            />
+          </label>
+        </div>
+      </details>
+    </article>
+  );
+}
+
+function ImportExcelSection({
   bank,
   onClose,
   onImported,
@@ -1210,111 +1915,108 @@ function ImportQuestionsDialog({
   const summary = preview?.summary as Row | undefined;
 
   return (
-    <Dialog title={`Impor Soal — ${s(bank.name)}`} onClose={onClose} wide>
-      <div className="import-body">
-        <ol className="import-steps">
-          <li>Unduh template, isi soal mengikuti contoh semua tipe.</li>
-          <li>Unggah berkas Excel (.xlsx) atau CSV untuk pratinjau.</li>
-          <li>Periksa baris yang gagal, lalu konfirmasi impor.</li>
-        </ol>
-        <div className="import-actions">
-          <button
-            type="button"
-            className="btn btn-ghost"
-            onClick={() =>
-              void downloadFile('/api/question-banks/import-template?format=xlsx').catch((err) =>
-                setError(errText(err, 'Gagal mengunduh template.')),
-              )
-            }
-          >
-            Template Excel
-          </button>
-          <button
-            type="button"
-            className="btn btn-ghost"
-            onClick={() =>
-              void downloadFile('/api/question-banks/import-template?format=csv').catch((err) =>
-                setError(errText(err, 'Gagal mengunduh template.')),
-              )
-            }
-          >
-            Template CSV
-          </button>
-        </div>
-        <label className="file-field">
-          Pilih berkas soal (.xlsx / .csv)
-          <input
-            type="file"
-            accept=".xlsx,.csv"
-            onChange={(e) => {
-              setFile(e.target.files?.[0] ?? null);
-              setPreview(null);
-            }}
-          />
-          {file && <small>{file.name} · {fmtBytes(file.size)}</small>}
-        </label>
-        {error && <p className="alert alert-error" role="alert">{error}</p>}
-        {preview && (
-          <div className="import-preview">
-            <p>
-              <strong>{s(summary?.valid ?? rows.filter((row) => row.valid).length)} baris siap</strong>
-              {' · '}
-              {s(summary?.invalid ?? rows.filter((row) => !row.valid).length)} baris bermasalah
-              {' dari '}
-              {s(summary?.total ?? rows.length)} baris.
-            </p>
-            <div className="table-wrap">
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>Baris</th>
-                    <th>Soal</th>
-                    <th>Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((row) => {
-                    const question = row.question as Row | null;
-                    const data = row.data as Row | null;
-                    const errors = (row.errors as string[] | undefined) ?? [];
-                    return (
-                      <tr key={s(row.rowNumber)} className={row.valid ? '' : 'row-invalid'}>
-                        <td data-label="Baris">{s(row.rowNumber)}</td>
-                        <td data-label="Soal">
-                          <span className="ellipsis-2" dir="auto">
-                            {s(question?.stem) || s(data?.soal) || '—'}
-                          </span>
-                          {question ? <small>{typeLabel(s(question.type))}</small> : null}
-                        </td>
-                        <td data-label="Status">
-                          {row.valid ? (
-                            <span className="status-badge st-graded">Siap</span>
-                          ) : (
-                            <span className="import-errors">{errors.join(' ') || 'Tidak valid'}</span>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        )}
-        <div className="dialog-footer">
-          <button type="button" className="btn btn-ghost" onClick={onClose}>Batal</button>
-          {!preview ? (
-            <button type="button" className="btn btn-primary" disabled={!file || busy} onClick={() => void doPreview()}>
-              {busy ? 'Membaca…' : 'Pratinjau Impor'}
-            </button>
-          ) : (
-            <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void doConfirm()}>
-              {busy ? 'Mengimpor…' : 'Konfirmasi Impor Baris Siap'}
-            </button>
-          )}
-        </div>
+    <>
+      <ol className="import-steps">
+        <li>Unduh template, isi soal mengikuti contoh semua tipe.</li>
+        <li>Unggah berkas Excel (.xlsx) atau CSV untuk pratinjau.</li>
+        <li>Periksa baris yang gagal, lalu konfirmasi impor.</li>
+      </ol>
+      <div className="import-actions">
+        <button
+          type="button"
+          className="btn btn-ghost"
+          onClick={() =>
+            void downloadFile('/api/question-banks/import-template?format=xlsx').catch((err) =>
+              setError(errText(err, 'Gagal mengunduh template.')),
+            )
+          }
+        >
+          Template Excel
+        </button>
+        <button
+          type="button"
+          className="btn btn-ghost"
+          onClick={() =>
+            void downloadFile('/api/question-banks/import-template?format=csv').catch((err) =>
+              setError(errText(err, 'Gagal mengunduh template.')),
+            )
+          }
+        >
+          Template CSV
+        </button>
       </div>
-    </Dialog>
+      <label className="file-field">
+        Pilih berkas soal (.xlsx / .csv)
+        <input
+          type="file"
+          accept=".xlsx,.csv"
+          onChange={(e) => {
+            setFile(e.target.files?.[0] ?? null);
+            setPreview(null);
+          }}
+        />
+        {file && <small>{file.name} · {fmtBytes(file.size)}</small>}
+      </label>
+      {error && <p className="alert alert-error" role="alert">{error}</p>}
+      {preview && (
+        <div className="import-preview">
+          <p>
+            <strong>{s(summary?.valid ?? rows.filter((row) => row.valid).length)} baris siap</strong>
+            {' · '}
+            {s(summary?.invalid ?? rows.filter((row) => !row.valid).length)} baris bermasalah
+            {' dari '}
+            {s(summary?.total ?? rows.length)} baris.
+          </p>
+          <div className="table-wrap">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Baris</th>
+                  <th>Soal</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((row) => {
+                  const question = row.question as Row | null;
+                  const data = row.data as Row | null;
+                  const errors = (row.errors as string[] | undefined) ?? [];
+                  return (
+                    <tr key={s(row.rowNumber)} className={row.valid ? '' : 'row-invalid'}>
+                      <td data-label="Baris">{s(row.rowNumber)}</td>
+                      <td data-label="Soal">
+                        <span className="ellipsis-2" dir="auto">
+                          {s(question?.stem) || s(data?.soal) || '—'}
+                        </span>
+                        {question ? <small>{typeLabel(s(question.type))}</small> : null}
+                      </td>
+                      <td data-label="Status">
+                        {row.valid ? (
+                          <span className="status-badge st-graded">Siap</span>
+                        ) : (
+                          <span className="import-errors">{errors.join(' ') || 'Tidak valid'}</span>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+      <div className="dialog-footer">
+        <button type="button" className="btn btn-ghost" onClick={onClose}>Batal</button>
+        {!preview ? (
+          <button type="button" className="btn btn-primary" disabled={!file || busy} onClick={() => void doPreview()}>
+            {busy ? 'Membaca…' : 'Pratinjau Impor'}
+          </button>
+        ) : (
+          <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void doConfirm()}>
+            {busy ? 'Mengimpor…' : 'Konfirmasi Impor Baris Siap'}
+          </button>
+        )}
+      </div>
+    </>
   );
 }
-

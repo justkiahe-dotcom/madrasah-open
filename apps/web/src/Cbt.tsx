@@ -1645,7 +1645,17 @@ function AnswerInput({
               }}
             >
               <span className="option-letter">{String.fromCharCode(65 + index)}</span>
-              <span dir="auto"><RichText text={s(option.text)} /></span>
+              <span className="option-body" dir="auto">
+                <RichText text={s(option.text)} />
+                {Boolean(option.imageFileId) && (
+                  <img
+                    className="option-image"
+                    src={`/api/files/${s(option.imageFileId)}`}
+                    alt={`Gambar pilihan ${String.fromCharCode(65 + index)}`}
+                    loading="lazy"
+                  />
+                )}
+              </span>
             </button>
           );
         })}
@@ -1681,11 +1691,41 @@ function AnswerInput({
     const pairs = (answer?.pairs as Record<string, string> | undefined) ?? {};
     return (
       <div className="matching-input">
+        {right.some((option) => Boolean(option.imageFileId)) && (
+          <ol className="option-list">
+            {right.map((option, rightIndex) => (
+              <li key={s(option.id)}>
+                <span className="option-letter">{String.fromCharCode(65 + rightIndex)}</span>
+                <span className="option-body">
+                  <RichText text={s(option.text)} />
+                  {Boolean(option.imageFileId) && (
+                    <img
+                      className="option-image"
+                      src={`/api/files/${s(option.imageFileId)}`}
+                      alt={`Gambar pilihan pasangan ${String.fromCharCode(65 + rightIndex)}`}
+                      loading="lazy"
+                    />
+                  )}
+                </span>
+              </li>
+            ))}
+          </ol>
+        )}
         {left.map((item, index) => (
           <div key={s(item.id)} className="matching-row-input">
             <span className="matching-left" dir="auto">
               <span className="option-letter">{index + 1}</span>
-              <RichText text={s(item.text)} />
+              <span className="option-body">
+                <RichText text={s(item.text)} />
+                {Boolean(item.imageFileId) && (
+                  <img
+                    className="option-image"
+                    src={`/api/files/${s(item.imageFileId)}`}
+                    alt={`Gambar kiri ${index + 1}`}
+                    loading="lazy"
+                  />
+                )}
+              </span>
             </span>
             <select
               aria-label={`Pasangan untuk ${s(item.text)}`}

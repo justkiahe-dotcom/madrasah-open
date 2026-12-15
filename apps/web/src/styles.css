@@ -3233,3 +3233,54 @@ html[data-theme='dark'] .count-chip.ramadhan-count-hadir { color: #9fe3c0; }
   }
   @page { size: A4 portrait; margin: 12mm; }
 }
+
+/* Impor soal Word */
+.import-guide {
+  padding: 14px 16px; border-radius: 14px;
+  border: 1px solid var(--border); background: var(--emerald-50);
+  line-height: 1.65; overflow-wrap: anywhere;
+}
+.import-guide summary { cursor: pointer; font-weight: 800; }
+.import-guide ul { margin: 10px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
+.import-guide code {
+  padding: 1px 6px; border-radius: 6px; background: var(--surface);
+  border: 1px solid var(--border); font-size: 0.92em; overflow-wrap: anywhere;
+}
+.word-import-defaults {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px;
+}
+.word-rows { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.word-row {
+  padding: 14px 16px; border-radius: 16px; min-width: 0;
+  border: 1.5px solid var(--border); background: var(--surface);
+  display: flex; flex-direction: column; gap: 10px;
+}
+.word-row-perlu_dicek { border-color: color-mix(in srgb, var(--gold-500) 65%, var(--border)); }
+.word-row-gagal { border-color: color-mix(in srgb, var(--error) 55%, var(--border)); }
+.word-row-head {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0;
+}
+.word-row-stem {
+  flex: 1 1 220px; min-width: 0; color: var(--muted);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.word-row-warnings { margin: 0; color: #8a5a12; font-weight: 650; overflow-wrap: anywhere; line-height: 1.55; }
+html[data-theme='dark'] .word-row-warnings { color: #f3d894; }
+.word-row details summary { cursor: pointer; font-weight: 800; color: var(--emerald-800); }
+html[data-theme='dark'] .word-row details summary { color: #9fe3c0; }
+.word-row-editor {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 12px; margin-top: 12px; min-width: 0;
+}
+.word-row-editor .wide { grid-column: 1 / -1; min-width: 0; }
+.word-row-editor label { display: flex; flex-direction: column; gap: 6px; font-weight: 700; min-width: 0; }
+.option-body { display: flex; flex-direction: column; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
+.option-image {
+  max-width: min(320px, 100%); max-height: 240px; object-fit: contain;
+  border-radius: 12px; border: 1px solid var(--border); background: var(--surface-2);
+}
+.option-image-small { max-width: 96px; max-height: 72px; flex: none; }
+@media (max-width: 640px) {
+  .word-row { padding: 12px; }
+  .word-row-stem { flex-basis: 100%; white-space: normal; }
+}

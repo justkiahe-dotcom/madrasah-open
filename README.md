@@ -104,12 +104,14 @@ Sudah ada:
   nilai siap mengalir ke buku nilai.
 - **Bank soal** per mapel + jenjang (pribadi guru atau bersama unit): pilihan
   ganda, PG kompleks, benar-salah, menjodohkan, isian singkat, essay; teks
-  Arab RTL, gambar soal, impor/ekspor Excel/CSV dengan template dan
-  pratinjau baris gagal. Editor web per tipe soal dengan pratinjau tampilan
+  Arab RTL, gambar soal dan gambar pilihan, topik per soal, impor/ekspor
+  Excel/CSV serta **impor Word (.docx)** dengan templat yang bisa diunduh
+  dan pratinjau siap/perlu dicek/gagal yang bisa diperbaiki guru sebelum
+  disimpan (formatnya di bawah). Editor web per tipe soal dengan pratinjau tampilan
   siswa. Rumus LaTeX dasar `$...$` dirender sederhana (pangkat, indeks,
   pecahan/akar sederhana, simbol umum) tanpa library berat — rumus kompleks
   tampil apa adanya. Soal yang sudah dipakai ujian terkunci dan bisa
-  diduplikat. Impor Word (.docx) **belum** ada.
+  diduplikat.
 - **CBT**: ujian terjadwal multi-rombel, soal dipilih manual/acak dari bank
   lalu di-snapshot, token masuk tampil besar untuk dibagikan guru, durasi +
   jendela waktu, acak soal/pilihan per siswa, ruang ujian siswa dengan
@@ -255,15 +257,51 @@ Sudah ada:
 
 Belum ada (langkah berikutnya, urut):
 
-1. Impor soal dari Word (.docx).
-2. Update dan backup dari dalam aplikasi.
-3. Pilihan semester selain semester aktif di halaman web (server saat ini
+1. Update dan backup dari dalam aplikasi.
+2. Pilihan semester selain semester aktif di halaman web (server saat ini
    memakai semester aktif tahun ajaran rombel; belum ada endpoint daftar
    semester).
-4. Pencatatan zakat fitrah/infak Program Ramadhan (fase 1.5).
+3. Pencatatan zakat fitrah/infak Program Ramadhan (fase 1.5).
 
 Modul yang belum dibangun ditandai **pratinjau/segera** di tampilan — bukan
 fitur yang sudah berfungsi.
+
+## Impor soal dari Word (.docx)
+
+Di halaman Bank Soal → **Impor Soal** → tab **Dari Word (.docx)**. Unduh
+templat Word dari aplikasi untuk contoh semua tipe, atau pakai dokumen soal
+yang sudah ada. Unggah berkas (maks 20 MB), periksa pratinjau
+**siap / perlu dicek / gagal** per nomor, perbaiki kunci/tipe/teks di
+pratinjau, lalu simpan ke bank tujuan (mapel + jenjang mengikuti bank;
+topik dan tingkat bisa diatur per soal atau sekaligus). Soal duplikat
+terhadap bank ditandai dan secara bawaan dilewati. Format yang didukung:
+
+- Soal diawali nomor `1. Bunyi soal` (penomoran otomatis Word juga dibaca).
+  Teks sebelum soal nomor 1 (kop/judul) diabaikan.
+- Pilihan `A.` sampai `E.`. Kunci ditandai `*` di depan pilihan benar
+  (`*B. …`), pilihan yang ditebalkan/digarisbawahi (ditandai perlu dicek),
+  atau baris `Kunci: B`. PG kompleks: beberapa `*` atau `Kunci: A,C`.
+- Tipe khusus ditandai sesudah nomor: `[PG-KOMPLEKS]`, `[BENAR-SALAH]`
+  dengan `Kunci: Benar`/`Kunci: Salah`, `[PENJODOHAN]` dengan baris
+  `kiri = kanan` (tabel dua kolom juga dibaca), `[ISIAN]` dengan
+  `Kunci: jawaban` (alternatif dipisah `|`), dan `[ESSAY]`.
+- Bacaan bersama: awali `Bacaan untuk nomor 1-3:` lalu isi bacaan sebelum
+  soal 1; bacaan ditempel ke soal-soal dalam rentang itu. Bentuk
+  `[BACAAN] … [/BACAAN]` berlaku untuk soal-soal berikutnya sampai
+  `[BACAAN SELESAI]`.
+- Per soal boleh ditambah baris `Topik:`, `Tingkat: mudah/sedang/sulit`,
+  `Poin:`, dan `Pembahasan:`.
+- Gambar tertanam (JPG/PNG/GIF/WebP) di bunyi soal maupun di pilihan
+  jawaban ikut tersimpan dan tampil di editor, pratinjau, dan player CBT.
+  Satu gambar soal per nomor (gambar pertama); gambar pilihan satu per
+  pilihan. Gambar format lain (mis. EMF) dilewati dengan peringatan.
+- Teks Arab RTL utuh. Rumus Equation Word (OMML) diubah menjadi LaTeX
+  sederhana `$...$` (pecahan, pangkat, indeks, akar, jumlah/integral,
+  kurung); bagian yang tidak bisa diubah persis ditandai perlu dicek,
+  bukan dibuang diam-diam. Rumus Equation Editor lama (objek OLE) tidak
+  bisa dibaca dan ditandai untuk ditulis ulang.
+- Format `.doc` lama tidak didukung — simpan ulang sebagai `.docx`.
+  Maksimal 500 soal per impor.
 
 ## Cara pasang (Docker, untuk server madrasah)
 

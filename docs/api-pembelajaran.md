@@ -136,9 +136,11 @@ tanda baca, harakat Arab, diakritik) lalu dicocokkan ke `answers`.
 | POST | `/api/question-banks/:id/questions` | pemilik/admin | Bentuk soal di atas; multipart untuk gambar. |
 | PUT/DELETE | `/api/questions/:id` | pemilik/admin | 409 bila terkunci. |
 | POST | `/api/questions/:id/duplicate` | pembaca bank asal + pemilik bank tujuan | `{ bankId? }` (bawaan bank yang sama) → soal baru bebas edit. |
-| GET | `/api/question-banks/import-template?format=csv\|xlsx` | staf | Template impor + contoh semua tipe. |
+| GET | `/api/question-banks/import-template?format=csv\|xlsx\|docx` | staf | Template impor + contoh semua tipe (docx = templat Word). |
 | POST | `/api/question-banks/:id/import/preview?format=&filename=` | pemilik/admin | Body mentah berkas CSV/XLSX. Respons `{ bank, rows: [{ rowNumber, data, valid, errors, question }], summary }`. |
 | POST | `/api/question-banks/:id/import/confirm?...` | pemilik/admin | Sama; baris valid diimpor, gagal dilewati. `{ imported, skipped, summary, rows }`. |
+| POST | `/api/question-banks/:id/import-word/preview?filename=` | pemilik/admin | Body mentah .docx (maks 20 MB, 500 soal). Parse nomor/pilihan A-E/kunci `*` atau `Kunci:`/penanda tipe/bacaan bersama/gambar tertanam/OMML; gambar disimpan sebagai berkas milik pengunggah. Respons `{ bank, filename, rows: [{ number, status: siap\|perlu_dicek\|gagal, errors, warnings, duplicate, question }], summary }`. `question` berbentuk payload soal + `topic`, `imageFileId`, opsi boleh `imageFileId`. |
+| POST | `/api/question-banks/:id/import-word/confirm` | pemilik/admin | JSON `{ filename, topic?, difficulty?, rows: [{ number, include, question }] }` hasil perbaikan pratinjau. Baris tidak dipilih/tidak valid dilewati dan dilaporkan. `{ imported, skipped, results }`. Audit `import_word`. |
 | GET | `/api/question-banks/:id/export?format=csv\|xlsx` | pembaca bank | Format sama dengan template (bisa diimpor kembali). |
 
 Kolom template: `tipe, soal, opsi, jawaban_benar, pembahasan,

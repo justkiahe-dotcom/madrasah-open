@@ -353,7 +353,9 @@ export async function deleteFileIfUnreferenced(
        (SELECT count(*) FROM assignments WHERE attachment_file_id = $1) +
        (SELECT count(*) FROM submissions WHERE file_id = $1) +
        (SELECT count(*) FROM questions WHERE image_file_id = $1) +
+       (SELECT count(*) FROM questions WHERE options::text LIKE '%' || $1::text || '%') +
        (SELECT count(*) FROM exam_questions WHERE image_file_id = $1) +
+       (SELECT count(*) FROM exam_questions WHERE options::text LIKE '%' || $1::text || '%') +
        (SELECT count(*) FROM announcements WHERE attachment_file_id = $1)
      ) AS total`,
     [fileId],
@@ -512,7 +514,7 @@ async function canDownloadViaQuestion(
   }>(
     `SELECT b.unit_id, b.visibility, b.owner_teacher_id, b.created_by
      FROM questions q JOIN question_banks b ON b.id = q.bank_id
-     WHERE q.image_file_id = $1`,
+     WHERE q.image_file_id = $1 OR q.options::text LIKE '%' || $1::text || '%'`,
     [fileId],
   );
   for (const bank of banks.rows) {
@@ -530,7 +532,7 @@ async function canDownloadViaQuestion(
   }>(
     `SELECT e.id AS exam_id, e.unit_id, e.subject_id, e.teacher_id, e.created_by, e.status
      FROM exam_questions eq JOIN exams e ON e.id = eq.exam_id
-     WHERE eq.image_file_id = $1`,
+     WHERE eq.image_file_id = $1 OR eq.options::text LIKE '%' || $1::text || '%'`,
     [fileId],
   );
   for (const exam of exams.rows) {

@@ -99,6 +99,8 @@ import {
   getQuestionBank,
   importQuestionsConfirm,
   importQuestionsPreview,
+  importWordConfirm,
+  importWordPreview,
   listQuestionBanks,
   listQuestions,
   questionTemplateFile,
@@ -848,6 +850,36 @@ export function createApp(config: Config, deps: AppDeps = {}): http.Server {
               ? await importQuestionsPreview(database, user, bankImportMatch[1], buffer, format, filename)
               : await importQuestionsConfirm(database, user, bankImportMatch[1], buffer, format, filename),
           );
+          return;
+        }
+        const bankWordMatch = pathname.match(
+          /^\/api\/question-banks\/([^/]+)\/import-word\/(preview|confirm)$/,
+        );
+        if (bankWordMatch && method === 'POST') {
+          if (bankWordMatch[2] === 'preview') {
+            const buffer = await readBody(req, 20 * 1024 * 1024);
+            const filename =
+              url.searchParams.get('filename') ??
+              (typeof req.headers['x-file-name'] === 'string'
+                ? req.headers['x-file-name']
+                : 'soal.docx');
+            sendJson(
+              res,
+              200,
+              await importWordPreview(
+                database, user, bankWordMatch[1], buffer, filename, uploadContext(null),
+              ),
+            );
+          } else {
+            const body = await readJson<Record<string, unknown>>(req);
+            sendJson(
+              res,
+              200,
+              await importWordConfirm(
+                database, user, bankWordMatch[1], body, uploadContext(null),
+              ),
+            );
+          }
           return;
         }
         const bankExportMatch = pathname.match(/^\/api\/question-banks\/([^/]+)\/export$/);

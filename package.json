@@ -17,7 +17,7 @@
     "db:reset-admin": "npm run db:reset-admin --workspace=@madrasah-open/server",
     "db:setup": "npm run db:setup --workspace=@madrasah-open/server"
   },
-  "version": "0.7.0",
+  "version": "0.8.0",
   "workspaces": [
     "apps/*"
   ]

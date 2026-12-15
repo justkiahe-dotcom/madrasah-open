@@ -21,6 +21,7 @@ import {
   visibleUnitIds,
 } from './master';
 import { bool, num, type UploadContext } from './pembelajaran';
+import { parseWordQuestions, wordTemplateFile } from './docx';
 import {
   assertStaffUnitVisible,
   isAdmin,
@@ -88,6 +89,7 @@ function validation(message: string, field?: string): ApiError {
 interface OptionItem {
   id: string;
   text: string;
+  imageFileId?: string | null;
 }
 
 function optionList(value: unknown, label: string): OptionItem[] {
@@ -97,10 +99,16 @@ function optionList(value: unknown, label: string): OptionItem[] {
     const record = (item ?? {}) as Record<string, unknown>;
     const id = str(record.id) || String.fromCharCode(65 + index);
     const text = str(record.text);
-    if (!text) throw validation(`Teks ${label.toLowerCase()} ke-${index + 1} kosong.`, 'options');
+    const imageFileId = nullableStr(record.imageFileId);
+    if (imageFileId && !isUuid(imageFileId)) {
+      throw validation(`Gambar ${label.toLowerCase()} ke-${index + 1} tidak valid.`, 'options');
+    }
+    if (!text && !imageFileId) {
+      throw validation(`Teks ${label.toLowerCase()} ke-${index + 1} kosong.`, 'options');
+    }
     if (seen.has(id)) throw validation(`Kode pilihan "${id}" ganda.`, 'options');
     seen.add(id);
-    return { id, text };
+    return imageFileId ? { id, text, imageFileId } : { id, text };
   });
   return options;
 }
@@ -113,6 +121,7 @@ export interface NormalizedQuestion {
   explanation: string | null;
   difficulty: string;
   points: number;
+  topic: string | null;
 }
 
 /** Validasi + normalisasi bentuk soal per tipe. Dipakai CRUD dan impor. */
@@ -219,6 +228,7 @@ export function normalizeQuestionShape(body: Record<string, unknown>): Normalize
     options,
     correctAnswer,
     explanation: nullableStr(body.explanation),
+    topic: nullableStr(body.topic)?.slice(0, 200) ?? null,
     difficulty,
     points: Math.round(points * 100) / 100,
   };
@@ -617,13 +627,16 @@ export async function deleteQuestionBank(
       'Bank ini berisi soal yang sudah dipakai ujian, jadi tidak bisa dihapus.',
     );
   }
-  const images = await db.query<{ image_file_id: string }>(
-    'SELECT image_file_id FROM questions WHERE bank_id = $1 AND image_file_id IS NOT NULL',
+  const images = await db.query<{ image_file_id: string | null; options: unknown }>(
+    'SELECT image_file_id, options FROM questions WHERE bank_id = $1',
     [id],
   );
   await db.query('DELETE FROM question_banks WHERE id = $1', [id]);
   for (const row of images.rows) {
     await deleteFileIfUnreferenced(db, upload.dataDir, row.image_file_id);
+    for (const imageId of optionImageIds(row.options)) {
+      await deleteFileIfUnreferenced(db, upload.dataDir, imageId);
+    }
   }
   await audit(db, user, 'delete', 'question_bank', id, normalizeBank(existing), null, existing.unitId);
   return { ok: true };
@@ -634,7 +647,7 @@ export async function deleteQuestionBank(
 const QUESTION_SELECT = `
   q.id, q.bank_id AS "bankId", q.type, q.stem, q.options,
   q.correct_answer AS "correctAnswer", q.explanation, q.difficulty,
-  q.points, q.image_file_id AS "imageFileId",
+  q.points, q.topic, q.image_file_id AS "imageFileId",
   CASE WHEN f.id IS NULL THEN NULL ELSE json_build_object(
     'id', f.id, 'originalName', f.original_name, 'mimeType', f.mime_type,
     'sizeBytes', f.size_bytes, 'downloadUrl', '/api/files/' || f.id::text
@@ -696,6 +709,8 @@ export async function listQuestions(
     if (!QUESTION_TYPES.includes(type as QuestionType)) throw validation('Tipe soal tidak dikenal.');
     where.push(`q.type = ${push(type)}`);
   }
+  const topic = url.searchParams.get('topic');
+  if (topic) where.push(`q.topic ILIKE ${push(`%${topic}%`)}`);
   const difficulty = url.searchParams.get('difficulty');
   if (difficulty) {
     if (!DIFFICULTIES.includes(difficulty)) throw validation('Tingkat kesulitan tidak dikenal.');
@@ -752,6 +767,49 @@ async function resolveImageFileId(
   return existing?.imageFileId ?? null;
 }
 
+function optionImageIds(options: unknown): string[] {
+  const ids = new Set<string>();
+  const collect = (value: unknown) => {
+    if (Array.isArray(value)) {
+      for (const item of value) {
+        const id = nullableStr((item as Record<string, unknown>)?.imageFileId);
+        if (id) ids.add(id);
+      }
+    } else if (value && typeof value === 'object') {
+      collect((value as Record<string, unknown>).left);
+      collect((value as Record<string, unknown>).right);
+    }
+  };
+  collect(options);
+  return [...ids];
+}
+
+/** Gambar pilihan harus unggahan sendiri/admin atau sudah dipakai bank ini. */
+async function validateOptionImages(
+  db: Db,
+  user: CurrentUser,
+  bankId: string,
+  shape: NormalizedQuestion,
+): Promise<void> {
+  for (const id of optionImageIds(shape.options)) {
+    try {
+      const file = await assertUsableFile(db, user, id);
+      if (!file.mimeType.startsWith('image/')) {
+        throw validation('Gambar pilihan harus berkas gambar (JPG/PNG/GIF/WebP).', 'options');
+      }
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 403) {
+        const used = await db.query(
+          `SELECT 1 FROM questions WHERE bank_id = $1 AND options::text LIKE '%' || $2 || '%'`,
+          [bankId, id],
+        );
+        if (used.rows.length > 0) continue;
+      }
+      throw error;
+    }
+  }
+}
+
 export async function createQuestion(
   db: Db,
   user: CurrentUser,
@@ -762,16 +820,17 @@ export async function createQuestion(
   const bank = await bankOrThrow(db, bankId);
   await assertCanModifyBank(db, user, bank);
   const shape = normalizeQuestionShape(body);
+  await validateOptionImages(db, user, bankId, shape);
   const imageFileId = await resolveImageFileId(db, user, body, upload, bank);
   try {
     const result = await db.query<{ id: string }>(
       `INSERT INTO questions (bank_id, type, stem, options, correct_answer, explanation,
-                              difficulty, points, image_file_id, created_by)
-       VALUES ($1,$2,$3,$4::jsonb,$5::jsonb,$6,$7,$8,$9,$10) RETURNING id`,
+                              difficulty, points, topic, image_file_id, created_by)
+       VALUES ($1,$2,$3,$4::jsonb,$5::jsonb,$6,$7,$8,$9,$10,$11) RETURNING id`,
       [
         bankId, shape.type, shape.stem, JSON.stringify(shape.options),
         shape.correctAnswer === null ? null : JSON.stringify(shape.correctAnswer),
-        shape.explanation, shape.difficulty, shape.points, imageFileId, user.id,
+        shape.explanation, shape.difficulty, shape.points, shape.topic, imageFileId, user.id,
       ],
     );
     const created = normalizeQuestion(await questionOrThrow(db, result.rows[0].id));
@@ -815,21 +874,28 @@ export async function updateQuestion(
     explanation: body.explanation ?? existing.explanation,
     difficulty: body.difficulty ?? existing.difficulty,
     points: body.points ?? existing.points,
+    topic: body.topic ?? existing.topic,
   };
   const shape = normalizeQuestionShape(merged);
+  await validateOptionImages(db, user, existing.bankId, shape);
   const imageFileId = await resolveImageFileId(db, user, body, upload, bank, existing);
   await db.query(
     `UPDATE questions SET type=$1, stem=$2, options=$3::jsonb, correct_answer=$4::jsonb,
-            explanation=$5, difficulty=$6, points=$7, image_file_id=$8, updated_at=now()
-     WHERE id=$9`,
+            explanation=$5, difficulty=$6, points=$7, topic=$8, image_file_id=$9, updated_at=now()
+     WHERE id=$10`,
     [
       shape.type, shape.stem, JSON.stringify(shape.options),
       shape.correctAnswer === null ? null : JSON.stringify(shape.correctAnswer),
-      shape.explanation, shape.difficulty, shape.points, imageFileId, questionId,
+      shape.explanation, shape.difficulty, shape.points, shape.topic, imageFileId, questionId,
     ],
   );
   if (existing.imageFileId && existing.imageFileId !== imageFileId) {
     await deleteFileIfUnreferenced(db, upload.dataDir, existing.imageFileId);
+  }
+  for (const imageId of optionImageIds(existing.options)) {
+    if (!optionImageIds(shape.options).includes(imageId)) {
+      await deleteFileIfUnreferenced(db, upload.dataDir, imageId);
+    }
   }
   const updated = normalizeQuestion(await questionOrThrow(db, questionId));
   await audit(db, user, 'update', 'question', questionId, normalizeQuestion(existing), updated, bank.unitId);
@@ -848,6 +914,9 @@ export async function deleteQuestion(
   await assertQuestionNotUsed(db, existing);
   await db.query('DELETE FROM questions WHERE id = $1', [questionId]);
   await deleteFileIfUnreferenced(db, upload.dataDir, existing.imageFileId);
+  for (const imageId of optionImageIds(existing.options)) {
+    await deleteFileIfUnreferenced(db, upload.dataDir, imageId);
+  }
   await audit(db, user, 'delete', 'question', questionId, normalizeQuestion(existing), null, bank.unitId);
   return { ok: true };
 }
@@ -867,9 +936,9 @@ export async function duplicateQuestion(
   await assertCanModifyBank(db, user, targetBank);
   const result = await db.query<{ id: string }>(
     `INSERT INTO questions (bank_id, type, stem, options, correct_answer, explanation,
-                            difficulty, points, image_file_id, created_by)
+                            difficulty, points, topic, image_file_id, created_by)
      SELECT $1, type, stem, options, correct_answer, explanation, difficulty,
-            points, image_file_id, $2
+            points, topic, image_file_id, $2
      FROM questions WHERE id = $3 RETURNING id`,
     [targetBankId, user.id, questionId],
   );
@@ -884,7 +953,7 @@ export async function duplicateQuestion(
 /* ================= Impor/ekspor soal ================= */
 
 export const QUESTION_TEMPLATE_COLUMNS = [
-  'tipe', 'soal', 'opsi', 'jawaban_benar', 'pembahasan', 'tingkat_kesulitan', 'poin',
+  'tipe', 'soal', 'opsi', 'jawaban_benar', 'pembahasan', 'tingkat_kesulitan', 'poin', 'topik',
 ];
 const QUESTION_TEMPLATE_EXAMPLES: string[][] = [
   [
@@ -895,6 +964,7 @@ const QUESTION_TEMPLATE_EXAMPLES: string[][] = [
     'Syahadat adalah rukun Islam pertama.',
     'mudah',
     '1',
+    '',
   ],
   [
     'pg_kompleks',
@@ -904,8 +974,9 @@ const QUESTION_TEMPLATE_EXAMPLES: string[][] = [
     '',
     'sedang',
     '2',
+    '',
   ],
-  ['benar_salah', 'Puasa Ramadhan hukumnya wajib bagi Muslim yang mampu.', '', 'benar', '', 'mudah', '1'],
+  ['benar_salah', 'Puasa Ramadhan hukumnya wajib bagi Muslim yang mampu.', '', 'benar', '', 'mudah', '1', ''],
   [
     'menjodohkan',
     'Jodohkan istilah berikut dengan artinya.',
@@ -914,9 +985,10 @@ const QUESTION_TEMPLATE_EXAMPLES: string[][] = [
     '',
     'sedang',
     '3',
+    '',
   ],
-  ['isian_singkat', 'Ibu kota Indonesia adalah …', '', 'Jakarta', '', 'mudah', '1'],
-  ['essay', 'Jelaskan hikmah puasa Ramadhan bagi kehidupan sehari-hari.', '', '', '', 'sedang', '5'],
+  ['isian_singkat', 'Ibu kota Indonesia adalah …', '', 'Jakarta', '', 'mudah', '1', ''],
+  ['essay', 'Jelaskan hikmah puasa Ramadhan bagi kehidupan sehari-hari.', '', '', '', 'sedang', '5', ''],
 ];
 
 const TYPE_ALIASES: Record<string, QuestionType> = {
@@ -938,6 +1010,7 @@ const TYPE_ALIASES: Record<string, QuestionType> = {
 };
 
 export async function questionTemplateFile(format: string) {
+  if (format === 'docx') return wordTemplateFile();
   if (format === 'xlsx') {
     return {
       buffer: await writeExcel('Bank Soal', QUESTION_TEMPLATE_COLUMNS, QUESTION_TEMPLATE_EXAMPLES),
@@ -974,6 +1047,7 @@ function rowToQuestion(data: Record<string, string>): Record<string, unknown> {
     explanation: data.pembahasan || null,
     difficulty: (data.tingkat_kesulitan || 'sedang').trim().toLowerCase(),
     points: data.poin ? Number(data.poin.replace(',', '.')) : 1,
+    topic: data.topik || null,
   };
   const answer = (data.jawaban_benar ?? '').trim();
   if (type === 'multiple_choice' || type === 'multiple_response') {
@@ -1127,12 +1201,12 @@ export async function importQuestionsConfirm(
       const shape = row.question as unknown as NormalizedQuestion;
       await tx.query(
         `INSERT INTO questions (bank_id, type, stem, options, correct_answer, explanation,
-                                difficulty, points, created_by)
-         VALUES ($1,$2,$3,$4::jsonb,$5::jsonb,$6,$7,$8,$9)`,
+                                difficulty, points, topic, created_by)
+         VALUES ($1,$2,$3,$4::jsonb,$5::jsonb,$6,$7,$8,$9,$10)`,
         [
           bankId, shape.type, shape.stem, JSON.stringify(shape.options),
           shape.correctAnswer === null ? null : JSON.stringify(shape.correctAnswer),
-          shape.explanation, shape.difficulty, shape.points, user.id,
+          shape.explanation, shape.difficulty, shape.points, shape.topic, user.id,
         ],
       );
       imported += 1;
@@ -1148,6 +1222,227 @@ export async function importQuestionsConfirm(
     summary: preview.summary,
     rows: preview.rows.map(({ question, ...row }) => ({ ...row, question })),
   };
+}
+
+/* ================= Impor soal dari Word (.docx) ================= */
+
+/**
+ * Pratinjau impor Word: parse dokumen, simpan gambar tertanam ke
+ * penyimpanan berkas (milik pengunggah, bisa dibatalkan/dihapus dari UI),
+ * tandai duplikat terhadap bank + di dalam berkas. Guru memperbaiki
+ * hasil pratinjau di UI lalu mengirimkannya ke confirm.
+ */
+export async function importWordPreview(
+  db: Db,
+  user: CurrentUser,
+  bankId: string,
+  buffer: Buffer,
+  filename: string,
+  upload: UploadContext,
+) {
+  const bank = await bankOrThrow(db, bankId);
+  await assertCanModifyBank(db, user, bank);
+  const parsed = parseWordQuestions(buffer, filename);
+
+  // Simpan gambar tertanam; yang tidak didukung ditandai, bukan menggagalkan.
+  const storedImages = new Map<string, { id: string; downloadUrl: string }>();
+  const imageWarnings = new Map<string, string>();
+  for (const [key, image] of parsed.images) {
+    try {
+      const validated = validateUpload(
+        {
+          fieldName: 'file',
+          filename: image.filename,
+          contentType: 'application/octet-stream',
+          data: image.data,
+        },
+        upload.maxUploadBytes,
+      );
+      if (!validated.mimeType.startsWith('image/')) throw new Error('bukan gambar');
+      const stored = await storeUpload(db, user, upload.dataDir, validated, {
+        institutionId: bank.institutionId as string,
+        unitId: bank.unitId,
+      });
+      storedImages.set(key, { id: stored.id, downloadUrl: stored.downloadUrl });
+    } catch {
+      imageWarnings.set(
+        key,
+        `Gambar "${image.filename}" tidak didukung (gunakan JPG/PNG/GIF/WebP) dan dilewati.`,
+      );
+    }
+  }
+
+  const existing = await db.query<{ type: string; stem: string }>(
+    'SELECT type, stem FROM questions WHERE bank_id = $1',
+    [bankId],
+  );
+  const seen = new Set(
+    existing.rows.map((row) => `${row.type}:${normalizeShortAnswer(row.stem)}`),
+  );
+
+  const rows = parsed.items.map((item) => {
+    const warnings = [...item.warnings];
+    const mapImage = (key: string | null) => {
+      if (!key) return null;
+      const stored = storedImages.get(key);
+      if (!stored) {
+        const warning = imageWarnings.get(key);
+        if (warning && !warnings.includes(warning)) warnings.push(warning);
+        return null;
+      }
+      return stored;
+    };
+    const question = item.question;
+    const stemImage = mapImage(question.imageKey);
+    const mapOptions = (options: unknown): unknown => {
+      if (Array.isArray(options)) {
+        return options.map((option) => {
+          const image = mapImage(option.imageKey);
+          return {
+            id: option.id,
+            text: option.text,
+            imageFileId: image?.id ?? null,
+            image: image
+              ? { id: image.id, downloadUrl: image.downloadUrl }
+              : null,
+          };
+        });
+      }
+      const matching = options as { left: never[]; right: never[] };
+      return { left: mapOptions(matching.left), right: mapOptions(matching.right) };
+    };
+    const duplicateKey = `${question.type}:${normalizeShortAnswer(question.stem)}`;
+    const duplicate = seen.has(duplicateKey);
+    if (duplicate) {
+      warnings.push('Soal yang sama sudah ada di bank ini (atau muncul dua kali di berkas).');
+    } else {
+      seen.add(duplicateKey);
+    }
+    const status =
+      item.errors.length > 0
+        ? 'gagal'
+        : warnings.length > 0
+          ? 'perlu_dicek'
+          : 'siap';
+    return {
+      number: item.number,
+      status,
+      errors: item.errors,
+      warnings,
+      duplicate,
+      question: {
+        type: question.type,
+        stem: question.stem,
+        options: mapOptions(question.options),
+        correctAnswer: question.correctAnswer,
+        explanation: question.explanation,
+        difficulty: question.difficulty,
+        points: question.points,
+        topic: question.topic,
+        imageFileId: stemImage?.id ?? null,
+        image: stemImage
+          ? { id: stemImage.id, downloadUrl: stemImage.downloadUrl }
+          : null,
+      },
+    };
+  });
+
+  return {
+    bank: normalizeBank(bank),
+    filename,
+    rows,
+    summary: {
+      total: rows.length,
+      siap: rows.filter((row) => row.status === 'siap').length,
+      perluDicek: rows.filter((row) => row.status === 'perlu_dicek').length,
+      gagal: rows.filter((row) => row.status === 'gagal').length,
+      duplikat: rows.filter((row) => row.duplicate).length,
+    },
+  };
+}
+
+/**
+ * Simpan hasil pratinjau Word yang sudah diperiksa/diperbaiki guru.
+ * Baris yang tidak dipilih dilewati; baris tidak valid dilaporkan,
+ * tidak menggagalkan baris lain.
+ */
+export async function importWordConfirm(
+  db: Db,
+  user: CurrentUser,
+  bankId: string,
+  body: Record<string, unknown>,
+  upload: UploadContext,
+) {
+  const bank = await bankOrThrow(db, bankId);
+  await assertCanModifyBank(db, user, bank);
+  const rawRows = Array.isArray(body.rows) ? body.rows : null;
+  if (!rawRows || rawRows.length === 0) {
+    throw validation('Tidak ada soal yang dikirim untuk disimpan.', 'rows');
+  }
+  if (rawRows.length > 500) {
+    throw validation('Maksimal 500 soal per impor.', 'rows');
+  }
+  const filename = str(body.filename).slice(0, 200);
+  const defaultTopic = nullableStr(body.topic)?.slice(0, 200) ?? null;
+  const defaultDifficulty = str(body.difficulty);
+  const results: Array<Record<string, unknown>> = [];
+  let imported = 0;
+  let skipped = 0;
+
+  for (const raw of rawRows) {
+    const row = (raw ?? {}) as Record<string, unknown>;
+    const number = num(row.number) ?? results.length + 1;
+    if (row.include !== true) {
+      skipped += 1;
+      results.push({ number, status: 'dilewati' });
+      continue;
+    }
+    try {
+      const questionBody = { ...((row.question ?? {}) as Record<string, unknown>) };
+      if (!questionBody.topic && defaultTopic) questionBody.topic = defaultTopic;
+      if (!questionBody.difficulty && defaultDifficulty) {
+        questionBody.difficulty = defaultDifficulty;
+      }
+      const shape = normalizeQuestionShape(questionBody);
+      await validateOptionImages(db, user, bankId, shape);
+      let imageFileId: string | null = null;
+      const rawImageId = nullableStr(questionBody.imageFileId);
+      if (rawImageId) {
+        const file = await assertUsableFile(db, user, rawImageId);
+        if (!file.mimeType.startsWith('image/')) {
+          throw validation('Gambar soal harus berkas gambar.', 'imageFileId');
+        }
+        imageFileId = file.id;
+      }
+      const inserted = await db.query<{ id: string }>(
+        `INSERT INTO questions (bank_id, type, stem, options, correct_answer, explanation,
+                                difficulty, points, topic, image_file_id, created_by)
+         VALUES ($1,$2,$3,$4::jsonb,$5::jsonb,$6,$7,$8,$9,$10,$11) RETURNING id`,
+        [
+          bankId, shape.type, shape.stem, JSON.stringify(shape.options),
+          shape.correctAnswer === null ? null : JSON.stringify(shape.correctAnswer),
+          shape.explanation, shape.difficulty, shape.points, shape.topic,
+          imageFileId, user.id,
+        ],
+      );
+      imported += 1;
+      results.push({ number, status: 'tersimpan', questionId: inserted.rows[0].id });
+    } catch (error) {
+      skipped += 1;
+      results.push({
+        number,
+        status: 'gagal',
+        error: error instanceof Error ? error.message : 'Soal tidak valid.',
+      });
+    }
+  }
+
+  await audit(
+    db, user, 'import_word', 'question_bank', bankId, null,
+    { filename, imported, skipped }, bank.unitId,
+  );
+  void upload;
+  return { imported, skipped, results };
 }
 
 function questionToRow(question: Record<string, unknown>): unknown[] {
@@ -1187,6 +1482,7 @@ function questionToRow(question: Record<string, unknown>): unknown[] {
     question.explanation ?? '',
     question.difficulty,
     question.points,
+    question.topic ?? '',
   ];
 }
 
