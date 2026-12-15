@@ -8,6 +8,11 @@ data anak tetap di tangan madrasah. Perangkat lunaknya **tidak boleh
 dijual**; jasa pemasangan, pelatihan, dukungan, dan hosting berbayar
 diperbolehkan (lihat [Lisensi](#lisensi)).
 
+Baru pertama kali melihat Madrasah Open? Baca
+**[Panduan Pengguna](docs/panduan-pengguna.md)** — urutan mencoba 30 menit,
+penjelasan tiap menu untuk operator, guru, dan orang tua, lengkap dengan
+tangkapan layar asli aplikasi.
+
 ## Kenapa dibuat
 
 Google Classroom dan E-Learning Madrasah dari Kemenag sudah gratis. Proyek ini

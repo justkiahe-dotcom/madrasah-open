@@ -465,7 +465,7 @@ export function createApp(config: Config, deps: AppDeps = {}): http.Server {
           displayName: APP_DISPLAY_NAME,
           version: APP_VERSION,
           description:
-            'LMS berkode sumber terbuka, gratis untuk madrasah MI, MTs, dan MA dan tidak boleh dijual, dipasang di server madrasah sendiri.',
+            'Sistem informasi madrasah MI, MTs, dan MA dalam satu aplikasi, dipasang di server madrasah sendiri.',
           database: { status: database },
           auth: 'tersedia',
         });

@@ -905,5 +905,5 @@ test('daftar antrean admin: filter, statistik, dan guard', async () => {
 test('versi aplikasi 1.0.0', async () => {
   const info = await get('/api/info');
   assert.equal(info.body.version, '1.0.0');
-  assert.match(info.body.description, /tidak boleh dijual/);
+  assert.match(info.body.description, /MI, MTs, dan MA/);
 });

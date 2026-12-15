@@ -424,7 +424,6 @@ export default function App() {
           ))}
         </nav>
         <div className="side-foot">
-          <p>Gratis untuk madrasah · tidak boleh dijual · Lisensi Madrasah Open</p>
           <p>Data tinggal di server madrasah sendiri.</p>
         </div>
       </aside>
@@ -856,8 +855,8 @@ export default function App() {
 
               <footer className="footer">
                 <p>
-                  <Icon path={ICONS.database} /> Self-hosted di server madrasah ·
-                  gratis untuk madrasah · tidak boleh dijual · Lisensi Madrasah Open
+                  <Icon path={ICONS.database} /> Madrasah Open — data tinggal di
+                  server madrasah sendiri.
                 </p>
               </footer>
             </>
@@ -983,7 +982,7 @@ function LoginPage({
         <h1>Assalamu'alaikum</h1>
         <p className="auth-subtitle">
           Masuk untuk mengelola madrasah Anda. Data anak tinggal di server
-          madrasah sendiri — gratis untuk madrasah, tidak boleh dijual (Lisensi Madrasah Open).
+          madrasah sendiri.
         </p>
         <form onSubmit={submit} className="auth-form">
           <label>
@@ -1013,11 +1012,10 @@ function LoginPage({
           </button>
         </form>
         <p className="auth-note">
-          <Icon path={ICONS.lock} /> Sesi aman dengan cookie httpOnly. Lupa kata
-          sandi? Hubungi admin madrasah Anda.
+          <Icon path={ICONS.lock} /> Lupa kata sandi? Hubungi admin madrasah Anda.
         </p>
       </section>
-      <p className="auth-foot">Gratis untuk madrasah · tidak boleh dijual · Lisensi Madrasah Open · Self-hosted</p>
+      <p className="auth-foot">Madrasah Open · MI · MTs · MA dalam satu sistem</p>
     </div>
   );
 }
