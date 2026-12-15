@@ -369,9 +369,15 @@ diganti**. Akun ini **hanya untuk mencoba di lokal/demo** dan tetap wajib
 dihapus/diganti sebelum instalasi dipakai sungguhan. Jangan jalankan seed di
 server produksi yang sudah berisi data asli.
 
-Untuk pemakaian sungguhan, pasang reverse proxy HTTPS di depan aplikasi
-(misalnya Caddy atau Nginx), aktifkan `COOKIE_SECURE=true` di `.env`, dan
-aktifkan backup otomatis di menu **Sistem & Backup** (lihat panduan di bawah).
+Untuk pemakaian sungguhan lewat internet, pakai paket HTTPS Caddy yang
+sudah disediakan: isi `DOMAIN` di `.env`, arahkan DNS ke server, buka
+port 80/443, lalu jalankan
+`docker compose -f docker-compose.yml -f docker-compose.https.yml up -d --build`.
+Paket itu mengikat aplikasi hanya ke localhost, mengaktifkan cookie aman
+dan trust-proxy, dan mengambil sertifikat HTTPS otomatis. Langkah lengkap,
+pemecahan masalah, dan uji beban lokal ada di
+[`docs/https-dan-uji-beban.md`](docs/https-dan-uji-beban.md). Aktifkan juga
+backup otomatis di menu **Sistem & Backup** (lihat panduan di bawah).
 
 ## Backup, restore, dan update (menu Sistem & Backup)
 

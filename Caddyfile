@@ -1,0 +1,11 @@
+{$DOMAIN} {
+	encode zstd gzip
+
+	# Restore backup bawaan maksimal 512 MB; beri ruang sedikit di atasnya.
+	# Batas unggahan biasa tetap ditegakkan aplikasi.
+	request_body {
+		max_size 600MB
+	}
+
+	reverse_proxy app:3000
+}
