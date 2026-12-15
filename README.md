@@ -13,6 +13,21 @@ Baru pertama kali melihat Madrasah Open? Baca
 penjelasan tiap menu untuk operator, guru, dan orang tua, lengkap dengan
 tangkapan layar asli aplikasi.
 
+## Tampilan aplikasi
+
+| Dashboard | Portal orang tua |
+| --- | --- |
+| ![Dashboard Madrasah Open](docs/assets/02-dashboard.jpg) | ![Portal orang tua](docs/assets/18-portal-orang-tua.jpg) |
+| **Absensi** | **Buku nilai** |
+| ![Absensi](docs/assets/05-absensi.jpg) | ![Buku nilai](docs/assets/11-buku-nilai.jpg) |
+| **Bank soal** | **Program Ramadhan** |
+| ![Bank soal](docs/assets/09-bank-soal.jpg) | ![Program Ramadhan](docs/assets/15-ramadhan.jpg) |
+| **Ekspor RDM** | **Tampilan HP** |
+| ![Ekspor RDM](docs/assets/12-ekspor-rdm.jpg) | ![Dashboard di HP](docs/assets/17-dashboard-hp.jpg) |
+
+Tangkapan layar lengkap semua menu ada di
+[Panduan Pengguna](docs/panduan-pengguna.md).
+
 ## Kenapa dibuat
 
 Google Classroom dan E-Learning Madrasah dari Kemenag sudah gratis. Proyek ini
