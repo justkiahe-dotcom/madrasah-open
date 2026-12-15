@@ -1,0 +1,44 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: lms_madrasah_test
+          POSTGRES_USER: lms_madrasah
+          POSTGRES_PASSWORD: kata-sandi-uji-ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U lms_madrasah -d lms_madrasah_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Pasang dependensi
+        run: npm ci
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Tes
+        run: npm test
+      - name: Build
+        run: npm run build
+      - name: Migrasi dan seed ke PostgreSQL sungguhan
+        env:
+          DATABASE_URL: postgres://lms_madrasah:kata-sandi-uji-ci@localhost:5432/lms_madrasah_test
+        run: |
+          npm run db:migrate
+          npm run db:seed
+          npm run db:seed

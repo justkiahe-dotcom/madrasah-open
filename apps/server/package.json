@@ -1,0 +1,26 @@
+{
+  "dependencies": {
+    "pg": "^8.13.1"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.2.17",
+    "@types/node": "^22.10.2",
+    "@types/pg": "^8.11.10",
+    "typescript": "^5.7.2"
+  },
+  "license": "MIT",
+  "main": "dist/index.js",
+  "name": "@lms-madrasah/server",
+  "private": true,
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "db:migrate": "tsc -p tsconfig.json && node dist/migrate-cli.js",
+    "db:seed": "tsc -p tsconfig.json && node dist/seed-cli.js",
+    "dev": "tsc -p tsconfig.json && node dist/index.js",
+    "start": "node dist/index.js",
+    "test": "tsc -p tsconfig.json && node --test \"test/*.test.js\" \"test/*.test.mjs\"",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "type": "commonjs",
+  "version": "0.1.0"
+}

@@ -1,0 +1,22 @@
+{
+  "description": "LMS gratis dan open source untuk madrasah MI, MTs, dan MA — self-hosted di server madrasah sendiri.",
+  "engines": {
+    "node": ">=22"
+  },
+  "license": "MIT",
+  "name": "lms-madrasah",
+  "private": true,
+  "scripts": {
+    "build": "npm run build --workspace=@lms-madrasah/server && npm run build --workspace=@lms-madrasah/web",
+    "db:migrate": "npm run db:migrate --workspace=@lms-madrasah/server",
+    "db:seed": "npm run db:seed --workspace=@lms-madrasah/server",
+    "dev:server": "npm run dev --workspace=@lms-madrasah/server",
+    "dev:web": "npm run dev --workspace=@lms-madrasah/web",
+    "test": "npm run test --workspace=@lms-madrasah/server",
+    "typecheck": "npm run typecheck --workspaces --if-present"
+  },
+  "version": "0.1.0",
+  "workspaces": [
+    "apps/*"
+  ]
+}
