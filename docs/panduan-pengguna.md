@@ -215,6 +215,29 @@ akun, termasuk kakak-adik yang berbeda unit.
 
 Orang tua hanya dapat melihat data anaknya sendiri.
 
+## Sisi Siswa
+
+Siswa masuk dengan akunnya sendiri dan hanya melihat data miliknya:
+pengumuman, jadwal, kehadiran, materi, tugas, CBT, nilai yang sudah
+diterbitkan, dan jurnal Ramadhan.
+
+![Dashboard Siswa](assets/19-dashboard-siswa.jpg)
+
+Tugas dari guru tampil urut tenggat terdekat. Siswa mengumpulkan teks,
+foto, atau berkas langsung dari HP.
+
+![Tugas Siswa](assets/20-tugas-siswa.jpg)
+
+Ujian CBT untuk rombelnya tampil di menu CBT. Siswa masuk dengan token
+dari guru saat jendela ujian terbuka; jawaban tersimpan otomatis.
+
+![CBT Siswa](assets/21-cbt-siswa.jpg)
+
+Di menu Nilai Saya, hanya nilai yang sudah diterbitkan guru yang tampil.
+Nilai yang masih draf tidak ditampilkan ke siswa.
+
+![Nilai Siswa](assets/22-nilai-siswa.jpg)
+
 ## Pengumuman
 
 Pengumuman dibuat admin, kepala, atau wali kelas dengan sasaran yang jelas:

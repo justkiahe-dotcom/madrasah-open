@@ -24,6 +24,10 @@ tangkapan layar asli aplikasi.
 | ![Bank soal](docs/assets/09-bank-soal.jpg) | ![Program Ramadhan](docs/assets/15-ramadhan.jpg) |
 | **Ekspor RDM** | **Tampilan HP** |
 | ![Ekspor RDM](docs/assets/12-ekspor-rdm.jpg) | ![Dashboard di HP](docs/assets/17-dashboard-hp.jpg) |
+| **Dashboard siswa** | **Tugas siswa** |
+| ![Dashboard siswa](docs/assets/19-dashboard-siswa.jpg) | ![Tugas siswa](docs/assets/20-tugas-siswa.jpg) |
+| **CBT siswa** | **Nilai siswa** |
+| ![CBT siswa](docs/assets/21-cbt-siswa.jpg) | ![Nilai siswa](docs/assets/22-nilai-siswa.jpg) |
 
 Tangkapan layar lengkap semua menu ada di
 [Panduan Pengguna](docs/panduan-pengguna.md).
