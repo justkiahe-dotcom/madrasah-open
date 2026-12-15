@@ -68,6 +68,54 @@ function uploadsDir(ctx: SystemContext): string {
   return path.join(ctx.dataDir, 'uploads');
 }
 
+const BACKUP_LOCK_MAX_AGE_MS = 12 * 60 * 60 * 1000;
+
+async function withBackupRestoreLock<T>(
+  ctx: SystemContext,
+  fn: () => Promise<T>,
+): Promise<T> {
+  fs.mkdirSync(ctx.dataDir, { recursive: true });
+  const lockPath = path.join(ctx.dataDir, '.backup-restore.lock');
+  const token = crypto.randomBytes(16).toString('hex');
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      fs.writeFileSync(
+        lockPath,
+        JSON.stringify({ token, pid: process.pid, createdAt: new Date().toISOString() }),
+        { flag: 'wx', mode: 0o600 },
+      );
+      break;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+      let stale = false;
+      try {
+        stale = Date.now() - fs.statSync(lockPath).mtimeMs > BACKUP_LOCK_MAX_AGE_MS;
+      } catch {
+        stale = true;
+      }
+      if (stale && attempt === 0) {
+        fs.rmSync(lockPath, { force: true });
+        continue;
+      }
+      throw new ApiError(
+        409,
+        'backup_restore_in_progress',
+        'Backup atau restore lain sedang berjalan. Tunggu sampai selesai, lalu coba lagi.',
+      );
+    }
+  }
+  try {
+    return await fn();
+  } finally {
+    try {
+      const current = JSON.parse(fs.readFileSync(lockPath, 'utf8')) as { token?: string };
+      if (current.token === token) fs.rmSync(lockPath, { force: true });
+    } catch {
+      // Kunci sudah dibersihkan proses lain sebagai kunci basi.
+    }
+  }
+}
+
 /* ================= ZIP (deflate, batas longgar untuk backup) ================= */
 
 interface ZipEntry {
@@ -481,7 +529,17 @@ function collectUploadFiles(ctx: SystemContext): ZipEntry[] {
       const rel = prefix ? `${prefix}/${item.name}` : item.name;
       if (item.isDirectory()) walk(full, rel);
       else if (item.isFile()) {
-        entries.push({ name: `uploads/${rel}`, data: fs.readFileSync(full) });
+        const before = fs.statSync(full);
+        const data = fs.readFileSync(full);
+        const after = fs.statSync(full);
+        if (before.size !== after.size || before.mtimeMs !== after.mtimeMs || data.length !== after.size) {
+          throw new ApiError(
+            409,
+            'backup_files_changed',
+            'Berkas unggahan berubah saat backup dibuat. Coba buat backup lagi.',
+          );
+        }
+        entries.push({ name: `uploads/${rel}`, data });
       }
       // Symlink dan sejenisnya dilewati: tidak mengikuti tautan keluar.
     }
@@ -551,8 +609,14 @@ export async function createBackup(
     kind: 'manual' | 'scheduled' | 'pre_restore';
     user: CurrentUser | null;
     password?: string;
+    lockHeld?: boolean;
   },
 ): Promise<BackupResult> {
+  if (!options.lockHeld) {
+    return withBackupRestoreLock(ctx, () =>
+      createBackup(db, ctx, { ...options, lockHeld: true }),
+    );
+  }
   const instId = options.user
     ? await resolveInstitutionId(db, options.user)
     : (await db.query<{ id: string }>('SELECT id FROM institutions ORDER BY created_at LIMIT 1'))
@@ -566,8 +630,26 @@ export async function createBackup(
         'Kata sandi backup minimal 8 karakter. Kosongkan bila tidak ingin enkripsi.',
       );
     }
-    const dumps = await dumpDatabase(db);
-    const uploadEntries = collectUploadFiles(ctx);
+    const { dumps, uploadEntries } = await db.transaction(async (tx) => {
+      await tx.query(
+        'SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY',
+      );
+      const snapshotDumps = await dumpDatabase(tx);
+      const snapshotUploads = collectUploadFiles(ctx);
+      const uploaded = new Set(snapshotUploads.map((entry) => entry.name));
+      const filesDump = snapshotDumps.find((dump) => dump.name === 'files');
+      for (const row of filesDump?.rows ?? []) {
+        const relativePath = row.relative_path;
+        if (typeof relativePath === 'string' && relativePath.startsWith('uploads/') && !uploaded.has(relativePath)) {
+          throw new ApiError(
+            409,
+            'backup_files_changed',
+            'Ada berkas unggahan yang berubah atau hilang saat backup dibuat. Coba buat backup lagi.',
+          );
+        }
+      }
+      return { dumps: snapshotDumps, uploadEntries: snapshotUploads };
+    });
     const databaseJson = Buffer.from(
       JSON.stringify({ tables: dumps }),
       'utf8',
@@ -953,10 +1035,11 @@ async function restoreDatabase(db: Db, dumps: TableDump[]): Promise<void> {
   });
 }
 
-function restoreUploadFiles(ctx: SystemContext, files: Map<string, Buffer>): number {
-  const root = uploadsDir(ctx);
+function prepareStagedUploads(
+  ctx: SystemContext,
+  files: Map<string, Buffer>,
+): string {
   const staging = path.join(ctx.dataDir, `.uploads-restore-${crypto.randomBytes(4).toString('hex')}`);
-  const previous = path.join(ctx.dataDir, `.uploads-previous-${crypto.randomBytes(4).toString('hex')}`);
   fs.mkdirSync(staging, { recursive: true });
   try {
     for (const [name, data] of files) {
@@ -968,20 +1051,37 @@ function restoreUploadFiles(ctx: SystemContext, files: Map<string, Buffer>): num
       fs.mkdirSync(path.dirname(target), { recursive: true });
       fs.writeFileSync(target, data, { mode: 0o600 });
     }
-    if (fs.existsSync(root)) fs.renameSync(root, previous);
-    try {
-      fs.renameSync(staging, root);
-    } catch (error) {
-      if (fs.existsSync(previous) && !fs.existsSync(root)) {
-        fs.renameSync(previous, root);
-      }
-      throw error;
-    }
-    if (fs.existsSync(previous)) fs.rmSync(previous, { recursive: true, force: true });
-    return files.size;
-  } finally {
-    if (fs.existsSync(staging)) fs.rmSync(staging, { recursive: true, force: true });
+    return staging;
+  } catch (error) {
+    fs.rmSync(staging, { recursive: true, force: true });
+    throw error;
   }
+}
+
+function commitStagedUploads(
+  ctx: SystemContext,
+  staging: string,
+): string | null {
+  const root = uploadsDir(ctx);
+  const previous = path.join(ctx.dataDir, `.uploads-previous-${crypto.randomBytes(4).toString('hex')}`);
+  let movedPrevious = false;
+  if (fs.existsSync(root)) {
+    fs.renameSync(root, previous);
+    movedPrevious = true;
+  }
+  try {
+    fs.renameSync(staging, root);
+  } catch (error) {
+    if (movedPrevious && !fs.existsSync(root)) fs.renameSync(previous, root);
+    throw error;
+  }
+  return movedPrevious ? previous : null;
+}
+
+function rollbackUploads(ctx: SystemContext, previous: string | null): void {
+  const root = uploadsDir(ctx);
+  if (fs.existsSync(root)) fs.rmSync(root, { recursive: true, force: true });
+  if (previous && fs.existsSync(previous)) fs.renameSync(previous, root);
 }
 
 export interface RestoreResult {
@@ -999,8 +1099,13 @@ export async function restoreBackup(
   user: CurrentUser,
   ctx: SystemContext,
   archive: Buffer,
-  options: { confirm: string; password: string },
+  options: { confirm: string; password: string; lockHeld?: boolean },
 ): Promise<RestoreResult> {
+  if (!options.lockHeld) {
+    return withBackupRestoreLock(ctx, () =>
+      restoreBackup(db, user, ctx, archive, { ...options, lockHeld: true }),
+    );
+  }
   requireSystemManager(user);
   if (options.confirm.trim().toUpperCase() !== 'RESTORE') {
     throw new ApiError(
@@ -1023,9 +1128,36 @@ export async function restoreBackup(
   // Validasi penuh SEBELUM menyentuh data apa pun.
   const parsed = parseBackupArchive(archive, options.password);
   // Backup pengaman keadaan sekarang, wajib berhasil dulu.
-  const safety = await createBackup(db, ctx, { kind: 'pre_restore', user });
-  await restoreDatabase(db, parsed.dumps);
-  const restoredFiles = restoreUploadFiles(ctx, parsed.files);
+  const safety = await createBackup(db, ctx, {
+    kind: 'pre_restore', user, lockHeld: true,
+  });
+  const staging = prepareStagedUploads(ctx, parsed.files);
+  let previousUploads: string | null = null;
+  try {
+    await restoreDatabase(db, parsed.dumps);
+    previousUploads = commitStagedUploads(ctx, staging);
+  } catch (error) {
+    fs.rmSync(staging, { recursive: true, force: true });
+    if (previousUploads !== null || fs.existsSync(uploadsDir(ctx))) {
+      try {
+        const safetyArchive = fs.readFileSync(path.join(backupsDir(ctx), safety.filename));
+        const safetyParsed = parseBackupArchive(safetyArchive, '');
+        await restoreDatabase(db, safetyParsed.dumps);
+        rollbackUploads(ctx, previousUploads);
+      } catch {
+        throw new ApiError(
+          500,
+          'restore_rollback_failed',
+          `Restore gagal dan rollback otomatis tidak berhasil. Gunakan backup pengaman ${safety.filename} untuk memulihkan data.`,
+        );
+      }
+    }
+    throw error;
+  }
+  if (previousUploads) {
+    fs.rmSync(previousUploads, { recursive: true, force: true });
+  }
+  const restoredFiles = parsed.files.size;
   // Riwayat backup ikut tertimpa isi arsip; catat ulang backup pengaman
   // agar berkasnya tetap terdaftar dan bisa diunduh/dipakai rollback.
   const safetyId = await recordBackupHistory(

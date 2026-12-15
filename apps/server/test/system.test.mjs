@@ -180,6 +180,20 @@ test('guard role: kepala hanya-lihat, admin unit ditolak, admin lembaga boleh', 
   assert.equal((await get('/api/system/backups', cookies.adminLembaga)).res.status, 200);
 });
 
+test('backup ditolak bila backup/restore lain sedang berjalan', async () => {
+  const lockPath = path.join(dataDir, '.backup-restore.lock');
+  fs.writeFileSync(lockPath, JSON.stringify({ token: 'uji', pid: 1 }));
+  try {
+    const blocked = await api(
+      '/api/system/backups', jsonOptions('POST', {}, cookies.admin),
+    );
+    assert.equal(blocked.res.status, 409);
+    assert.match(blocked.body.error.message, /sedang berjalan/);
+  } finally {
+    fs.rmSync(lockPath, { force: true });
+  }
+});
+
 test('buat backup, unduh, manifest+checksum benar', async () => {
   const created = await api(
     '/api/system/backups', jsonOptions('POST', {}, cookies.admin),
