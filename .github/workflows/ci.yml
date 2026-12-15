@@ -42,3 +42,30 @@ jobs:
           npm run db:migrate
           npm run db:seed
           npm run db:seed
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Bangun image dan jalankan paket pemasangan
+        env:
+          POSTGRES_PASSWORD: ci-test-password
+          APP_PORT: "3100"
+        run: |
+          docker compose up -d --build
+          for i in $(seq 1 30); do
+            if curl -fs http://127.0.0.1:3100/health; then break; fi
+            sleep 2
+          done
+          curl -fs http://127.0.0.1:3100/health
+          curl -fs http://127.0.0.1:3100/api/info
+          docker compose exec -T app npm run db:seed --workspace=@madrasah-open/server
+          curl -fs -c /tmp/cookies.txt -H 'Content-Type: application/json' \
+            -d '{"username":"admin","password":"admin-demo-123"}' \
+            http://127.0.0.1:3100/api/auth/login
+      - name: Log bila gagal
+        if: failure()
+        run: docker compose logs
+      - name: Bersihkan
+        if: always()
+        run: docker compose down -v
