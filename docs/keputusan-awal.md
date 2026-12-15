@@ -8,7 +8,7 @@ Dicatat 15 Desember 2026 dari keputusan pemilik proyek.
 | Harga | Gratis untuk madrasah |
 | Pemasangan | Self-hosted — madrasah pasang di server sendiri |
 | Kode | Open source, lisensi MIT |
-| Nama | "lms-madrasah" nama kerja sementara; nama produk final belum diputuskan |
+| Nama | Madrasah Open (keputusan user 15 Des 2026), repo justkiahe-dotcom/madrasah-open |
 | Nilai utama | Guru input sekali → absensi, jurnal, tugas/CBT, buku nilai → ekspor template RDM → notifikasi WhatsApp orang tua |
 
 ## Alasan teknis fondasi

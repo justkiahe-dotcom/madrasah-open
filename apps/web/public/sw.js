@@ -1,6 +1,6 @@
 /* Service worker sederhana: cache halaman awal agar tetap terbuka
    saat koneksi madrasah putus. API tidak pernah di-cache. */
-const CACHE = 'lms-madrasah-v1';
+const CACHE = 'madrasah-open-v2';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(

@@ -33,7 +33,7 @@ test('GET /health mengembalikan status ok', async () => {
   assert.equal(res.status, 200);
   const body = await res.json();
   assert.equal(body.status, 'ok');
-  assert.equal(body.service, 'lms-madrasah');
+  assert.equal(body.service, 'madrasah-open');
   assert.ok(body.version);
 });
 
@@ -41,7 +41,7 @@ test('GET /api/info melaporkan database belum dikonfigurasi', async () => {
   const res = await fetch(`${baseUrl}/api/info`);
   assert.equal(res.status, 200);
   const body = await res.json();
-  assert.equal(body.name, 'lms-madrasah');
+  assert.equal(body.name, 'madrasah-open');
   assert.equal(body.database.status, 'not_configured');
 });
 

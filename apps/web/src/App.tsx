@@ -147,7 +147,7 @@ export default function App() {
   if (checking) {
     return (
       <div className="auth-shell">
-        <p className="auth-loading">Memuat LMS Madrasah…</p>
+        <p className="auth-loading">Memuat Madrasah Open…</p>
       </div>
     );
   }
@@ -261,7 +261,7 @@ export default function App() {
         <div className="brand">
           <BrandMark />
           <span>
-            <strong>LMS Madrasah</strong>
+            <strong>Madrasah Open</strong>
             <small>MI · MTs · MA</small>
           </span>
         </div>
@@ -318,7 +318,7 @@ export default function App() {
                                   ? 'Ekspor Kompatibel Template RDM'
                                   : 'CBT — Ujian'}
             </strong>
-            <span>{dashboard?.institution?.name ?? 'LMS Madrasah'}</span>
+            <span>{dashboard?.institution?.name ?? 'Madrasah Open'}</span>
           </div>
           <div className="topbar-actions">
             <button
@@ -604,7 +604,7 @@ export default function App() {
               <footer className="footer">
                 <p>
                   <Icon path={ICONS.database} /> Self-hosted di server madrasah ·
-                  gratis · open source MIT · nama kerja sementara
+                  gratis · open source MIT · dipasang di server madrasah sendiri
                 </p>
               </footer>
             </>
@@ -723,7 +723,7 @@ function LoginPage({
         <div className="auth-brand">
           <BrandMark />
           <div>
-            <strong>LMS Madrasah</strong>
+            <strong>Madrasah Open</strong>
             <small>MI · MTs · MA dalam satu sistem</small>
           </div>
         </div>
@@ -811,7 +811,7 @@ function ChangePasswordPage({
         <div className="auth-brand">
           <BrandMark />
           <div>
-            <strong>LMS Madrasah</strong>
+            <strong>Madrasah Open</strong>
             <small>{user.displayName} · {user.roleLabel}</small>
           </div>
         </div>

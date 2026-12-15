@@ -12,7 +12,7 @@
   },
   "license": "MIT",
   "main": "dist/index.js",
-  "name": "@lms-madrasah/server",
+  "name": "@madrasah-open/server",
   "private": true,
   "scripts": {
     "build": "tsc -p tsconfig.json",

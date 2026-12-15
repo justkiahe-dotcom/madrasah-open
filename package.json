@@ -4,15 +4,15 @@
     "node": ">=22"
   },
   "license": "MIT",
-  "name": "lms-madrasah",
+  "name": "madrasah-open",
   "private": true,
   "scripts": {
-    "build": "npm run build --workspace=@lms-madrasah/server && npm run build --workspace=@lms-madrasah/web",
-    "db:migrate": "npm run db:migrate --workspace=@lms-madrasah/server",
-    "db:seed": "npm run db:seed --workspace=@lms-madrasah/server",
-    "dev:server": "npm run dev --workspace=@lms-madrasah/server",
-    "dev:web": "npm run dev --workspace=@lms-madrasah/web",
-    "test": "npm run test --workspace=@lms-madrasah/server",
+    "build": "npm run build --workspace=@madrasah-open/server && npm run build --workspace=@madrasah-open/web",
+    "db:migrate": "npm run db:migrate --workspace=@madrasah-open/server",
+    "db:seed": "npm run db:seed --workspace=@madrasah-open/server",
+    "dev:server": "npm run dev --workspace=@madrasah-open/server",
+    "dev:web": "npm run dev --workspace=@madrasah-open/web",
+    "test": "npm run test --workspace=@madrasah-open/server",
     "typecheck": "npm run typecheck --workspaces --if-present"
   },
   "version": "0.5.0",

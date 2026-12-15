@@ -11,7 +11,7 @@
     "vite": "^6.0.5"
   },
   "license": "MIT",
-  "name": "@lms-madrasah/web",
+  "name": "@madrasah-open/web",
   "private": true,
   "scripts": {
     "build": "tsc -p tsconfig.json && vite build",

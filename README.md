@@ -1,11 +1,8 @@
-# LMS Madrasah
+# Madrasah Open
 
 LMS **gratis dan open source** untuk madrasah **MI, MTs, dan MA** dalam satu
 sistem, dipasang di **server madrasah sendiri** (self-hosted) sehingga data
 anak tetap di tangan madrasah.
-
-> Nama "lms-madrasah" adalah nama kerja sementara. Nama produk final belum
-> diputuskan.
 
 ## Kenapa dibuat
 
@@ -192,8 +189,8 @@ fitur yang sudah berfungsi.
 Syarat: server/VPS kecil dengan Docker dan Docker Compose.
 
 ```bash
-git clone <alamat-repo-ini> lms-madrasah
-cd lms-madrasah
+git clone https://github.com/justkiahe-dotcom/madrasah-open.git
+cd madrasah-open
 cp .env.example .env
 # Edit .env: ganti POSTGRES_PASSWORD dengan kata sandi acak yang kuat.
 docker compose up -d --build
@@ -205,7 +202,7 @@ otomatis saat start.
 Data contoh (fiktif) hanya dimasukkan bila diminta, tidak otomatis:
 
 ```bash
-docker compose exec app npm run db:seed --workspace=@lms-madrasah/server
+docker compose exec app npm run db:seed --workspace=@madrasah-open/server
 ```
 
 Data contoh membuat akun admin demo `admin` dengan kata sandi
