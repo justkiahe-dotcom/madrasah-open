@@ -32,37 +32,57 @@ menyimpan kredensial operator EMIS dan tidak melakukan scraping.
 
 ## Status proyek — jujur apa adanya
 
-Ini **fondasi awal (Fase 0)**, belum bisa dipakai madrasah sungguhan.
+Fondasi + **autentikasi, otorisasi, dan data master sudah berfungsi**.
+Belum bisa dipakai untuk kegiatan belajar harian madrasah sungguhan.
 
 Sudah ada:
 
 - Struktur repo monorepo: aplikasi web React + Vite + TypeScript (`apps/web`)
   dan server Node + TypeScript (`apps/server`) yang dalam produksi menyajikan
   build web, sehingga self-host cukup satu container aplikasi + PostgreSQL.
-- Skema database awal: yayasan, unit MI/MTs/MA, tahun ajaran, pengguna dan
-  role, guru, siswa, orang tua, rombel, mata pelajaran (termasuk katalog PAI),
-  penugasan mengajar, dan log audit.
-- Migrasi database bernomor yang dijalankan server saat start.
-- Data contoh fiktif satu yayasan dengan unit MI, MTs, MA untuk mencoba.
-- Endpoint `GET /health` dan `GET /api/info`.
-- Dashboard web modern berbahasa Indonesia: sidebar dan kartu statistik,
-  mode unit MI/MTs/MA, mode gelap/terang, responsif HP (navigasi bawah) dan
-  PC (lega memanfaatkan lebar layar), status koneksi API tampil jujur.
-  Angka di dashboard saat ini **data demo** dan modul yang belum dibangun
-  ditandai **pratinjau/segera** — bukan fitur yang sudah berfungsi.
-- Paket Docker Compose (aplikasi + PostgreSQL).
+- Skema database: yayasan, unit MI/MTs/MA, tahun ajaran, pengguna dan role,
+  guru, siswa, orang tua, rombel, mata pelajaran (termasuk katalog PAI),
+  penugasan mengajar, sesi login, dan log audit. Migrasi bernomor dijalankan
+  server saat start.
+- **Login sungguhan**: nama pengguna + kata sandi (hash scrypt), sesi cookie
+  httpOnly dengan token ter-hash di database, kedaluwarsa dan bisa dicabut
+  saat keluar, pembatasan percobaan masuk yang gagal, dan kata sandi awal
+  wajib diganti pada login pertama.
+- **Otorisasi per peran**: admin sistem, admin madrasah, kepala madrasah
+  (read-only), wakil kurikulum, guru (hanya siswa kelas/mapelnya), siswa
+  (hanya dirinya), orang tua (hanya anaknya), bendahara. Guard ditegakkan
+  di server pada setiap endpoint, bukan hanya disembunyikan di tampilan.
+- **Data master**: siswa, guru, rombel, dan mata pelajaran dengan cari,
+  filter unit, dan halaman (pagination) dari server. Siswa tidak dihapus
+  permanen — statusnya diubah menjadi lulus/pindah/keluar agar riwayat tetap
+  ada. Semua perubahan tercatat di log audit.
+- **Impor siswa dan guru** dari Excel (.xlsx) dan CSV: template unduhan,
+  pratinjau baris valid/gagal beserta alasan berbahasa Indonesia, deteksi
+  duplikat NISN, dan pembuatan akun siswa massal opsional (nama pengguna
+  NISN, kata sandi awal ditampilkan sekali, wajib diganti). Ekspor data
+  master ke Excel/CSV juga tersedia.
+- Dashboard modern berbahasa Indonesia dengan **angka asli dari database**
+  per unit MI/MTs/MA, mode gelap/terang, responsif HP (navigasi bawah, tabel
+  menjadi kartu) dan PC (lega memanfaatkan lebar layar). Database kosong
+  menampilkan keadaan kosong dan panduan langkah pertama, bukan angka demo.
+- Data contoh fiktif "Madrasah Contoh" satu yayasan MI/MTs/MA untuk mencoba.
+- Paket Docker Compose (aplikasi + PostgreSQL). Catatan jujur: paket Docker
+  belum teruji jalan di lingkungan pengembangan proyek ini; yang teruji
+  adalah build, tes API terhadap PostgreSQL (PGlite), dan validasi berkas
+  Compose.
 - Tes server dan CI GitHub Actions.
 
 Belum ada (langkah berikutnya, urut):
 
-1. Autentikasi dan otorisasi sungguhan (struktur pengguna/role sudah siap;
-   sengaja belum dibuat setengah jadi).
-2. Data master dan impor Excel siswa/guru/rombel.
-3. Jadwal, absensi, jurnal mengajar.
-4. Materi/tugas, bank soal dan CBT.
-5. Buku nilai dan ekspor template RDM.
-6. Portal orang tua dan notifikasi WhatsApp.
-7. Update dan backup dari dalam aplikasi.
+1. Jadwal pelajaran, absensi, jurnal mengajar.
+2. Materi/tugas, bank soal dan CBT.
+3. Buku nilai dan ekspor template RDM.
+4. Portal orang tua dan notifikasi WhatsApp.
+5. Program Ramadhan (mode Ramadhan, pesantren kilat, jurnal mutaba'ah).
+6. Update dan backup dari dalam aplikasi.
+
+Modul yang belum dibangun ditandai **pratinjau/segera** di tampilan — bukan
+fitur yang sudah berfungsi.
 
 ## Cara pasang (Docker, untuk server madrasah)
 
@@ -86,12 +106,14 @@ docker compose exec app npm run db:seed --workspace=@lms-madrasah/server
 ```
 
 Data contoh membuat akun admin demo `admin` dengan kata sandi
-`admin-demo-123`. Akun ini **hanya untuk mencoba di lokal/demo, wajib diganti
-atau dihapus** sebelum instalasi dipakai sungguhan. Jangan jalankan seed di
+`admin-demo-123`. Saat pertama masuk, aplikasi **memaksa kata sandi itu
+diganti**. Akun ini **hanya untuk mencoba di lokal/demo** dan tetap wajib
+dihapus/diganti sebelum instalasi dipakai sungguhan. Jangan jalankan seed di
 server produksi yang sudah berisi data asli.
 
 Untuk pemakaian sungguhan, pasang reverse proxy HTTPS di depan aplikasi
-(misalnya Caddy atau Nginx) dan jadwalkan backup volume database.
+(misalnya Caddy atau Nginx), aktifkan `COOKIE_SECURE=true` di `.env`, dan
+jadwalkan backup volume database.
 
 ## Cara jalan untuk pengembangan
 

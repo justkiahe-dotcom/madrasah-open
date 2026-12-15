@@ -1,19 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
-
-type ApiState =
-  | { kind: 'memuat' }
-  | { kind: 'terhubung'; version: string; database: string }
-  | { kind: 'gagal' };
-
-type UnitLevel = 'MI' | 'MTs' | 'MA';
-
-const DATABASE_LABEL: Record<string, string> = {
-  connected: 'Database terhubung',
-  not_configured: 'Database belum dikonfigurasi',
-  unreachable: 'Database tidak terjangkau',
-};
-
-/* ---------- Ikon SVG inline ---------- */
+import { useCallback, useEffect, useState } from 'react';
+import { ApiClientError, apiFetch, apiJson, type Unit, type User } from './api';
+import DataMaster from './DataMaster';
 
 function Icon({ path }: { path: string }) {
   return (
@@ -45,136 +32,48 @@ const ICONS = {
   moon: 'M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z',
   database: 'M12 8c4.4 0 8-1.3 8-3s-3.6-3-8-3-8 1.3-8 3 3.6 3 8 3zM4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3',
   spark: 'M12 3l1.9 5.6L19.5 10l-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.4zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z',
-};
-
-/* ---------- Data demo (fiktif, hanya pratinjau tampilan) ---------- */
-
-interface UnitDemo {
-  level: UnitLevel;
-  nama: string;
-  siswa: number;
-  guru: number;
-  rombel: number;
-  hadirPersen: number;
-  hadir: number;
-  sakit: number;
-  izin: number;
-  alpa: number;
-  jurnalTerisi: number;
-  jurnalTotal: number;
-  tugasAktif: number;
-  ujianBerikut: string;
-  mapelUnggulan: string[];
-}
-
-const DEMO: Record<UnitLevel, UnitDemo> = {
-  MI: {
-    level: 'MI',
-    nama: 'MI Madrasah Contoh',
-    siswa: 342,
-    guru: 24,
-    rombel: 12,
-    hadirPersen: 96,
-    hadir: 328,
-    sakit: 6,
-    izin: 5,
-    alpa: 3,
-    jurnalTerisi: 11,
-    jurnalTotal: 12,
-    tugasAktif: 18,
-    ujianBerikut: 'Latihan Fikih kelas 5 — Kamis',
-    mapelUnggulan: ['Al-Qur\'an Hadis', 'Fikih', 'Bahasa Arab', 'Matematika'],
-  },
-  MTs: {
-    level: 'MTs',
-    nama: 'MTs Madrasah Contoh',
-    siswa: 486,
-    guru: 38,
-    rombel: 15,
-    hadirPersen: 94,
-    hadir: 457,
-    sakit: 11,
-    izin: 9,
-    alpa: 9,
-    jurnalTerisi: 41,
-    jurnalTotal: 45,
-    tugasAktif: 32,
-    ujianBerikut: 'PTS Matematika kelas 8 — Senin',
-    mapelUnggulan: ['Akidah Akhlak', 'Bahasa Arab', 'IPA', 'Bahasa Inggris'],
-  },
-  MA: {
-    level: 'MA',
-    nama: 'MA Madrasah Contoh',
-    siswa: 398,
-    guru: 34,
-    rombel: 12,
-    hadirPersen: 95,
-    hadir: 378,
-    sakit: 8,
-    izin: 7,
-    alpa: 5,
-    jurnalTerisi: 36,
-    jurnalTotal: 38,
-    tugasAktif: 27,
-    ujianBerikut: 'Tryout SNBT kelas 12 — Sabtu',
-    mapelUnggulan: ['SKI', 'Bahasa Arab', 'Fikih', 'Matematika'],
-  },
+  logout: 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9',
+  lock: 'M5 11h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2zM8 11V7a4 4 0 0 1 8 0v4',
 };
 
 const MODUL = [
-  {
-    icon: ICONS.check,
-    judul: 'Absensi',
-    isi: 'Satu layar per rombel, selesai kurang dari semenit. Orang tua dikabari lewat WhatsApp bila anak alpa.',
-  },
-  {
-    icon: ICONS.book,
-    judul: 'Jurnal Mengajar',
-    isi: 'Terisi dari jadwal hari itu — guru tinggal menulis materi. Jadi bukti supervisi dan akreditasi.',
-  },
-  {
-    icon: ICONS.clipboard,
-    judul: 'Tugas & CBT',
-    isi: 'Bank soal termasuk teks Arab, ujian terjadwal, koreksi otomatis, hasil masuk buku nilai.',
-  },
-  {
-    icon: ICONS.award,
-    judul: 'Buku Nilai',
-    isi: 'Komponen fleksibel, KKTP per mapel, penanda siswa di bawah KKTP untuk remedial.',
-  },
-  {
-    icon: ICONS.file,
-    judul: 'Ekspor RDM',
-    isi: 'Nilai akhir keluar mengikuti template Rapor Digital Madrasah, siap diunggah operator.',
-  },
-  {
-    icon: ICONS.moon,
-    judul: 'Program Ramadhan',
-    isi: 'Mode Ramadhan, agenda pesantren kilat, jurnal mutaba\'ah dengan verifikasi orang tua, rekap dan sertifikat.',
-  },
-  {
-    icon: ICONS.message,
-    judul: 'Portal Orang Tua',
-    isi: 'Kehadiran, nilai, dan pengumuman anak dalam satu akun — kakak-adik beda unit tetap satu.',
-  },
+  { icon: ICONS.check, judul: 'Absensi', isi: 'Satu layar per rombel, selesai kurang dari semenit. Orang tua dikabari lewat WhatsApp bila anak alpa.' },
+  { icon: ICONS.book, judul: 'Jurnal Mengajar', isi: 'Terisi dari jadwal hari itu — guru tinggal menulis materi. Jadi bukti supervisi dan akreditasi.' },
+  { icon: ICONS.clipboard, judul: 'Tugas & CBT', isi: 'Bank soal termasuk teks Arab, ujian terjadwal, koreksi otomatis, hasil masuk buku nilai.' },
+  { icon: ICONS.award, judul: 'Buku Nilai', isi: 'Komponen fleksibel, KKTP per mapel, penanda siswa di bawah KKTP untuk remedial.' },
+  { icon: ICONS.file, judul: 'Ekspor RDM', isi: 'Nilai akhir keluar mengikuti template Rapor Digital Madrasah, siap diunggah operator.' },
+  { icon: ICONS.moon, judul: 'Program Ramadhan', isi: "Mode Ramadhan, agenda pesantren kilat, jurnal mutaba'ah dengan verifikasi orang tua, rekap dan sertifikat." },
+  { icon: ICONS.message, judul: 'Portal Orang Tua', isi: 'Kehadiran, nilai, dan pengumuman anak dalam satu akun — kakak-adik beda unit tetap satu.' },
 ];
 
-const MENU = [
-  { icon: ICONS.dashboard, label: 'Dashboard', aktif: true },
-  { icon: ICONS.users, label: 'Data Master' },
-  { icon: ICONS.calendar, label: 'Jadwal' },
-  { icon: ICONS.check, label: 'Absensi' },
-  { icon: ICONS.book, label: 'Jurnal' },
-  { icon: ICONS.clipboard, label: 'Tugas & CBT' },
-  { icon: ICONS.award, label: 'Buku Nilai' },
-  { icon: ICONS.file, label: 'Ekspor RDM' },
-  { icon: ICONS.moon, label: 'Ramadhan' },
-  { icon: ICONS.message, label: 'Orang Tua' },
-];
+type Page = 'dashboard' | 'master';
+
+interface DashboardData {
+  institution: { id: string; name: string } | null;
+  units: Unit[];
+  unit: Unit | null;
+  stats: { students: number; teachers: number; classes: number; subjects: number };
+  empty: boolean;
+}
+
+function BrandMark() {
+  return (
+    <span className="brand-mark" aria-hidden="true">
+      <svg viewBox="0 0 100 100">
+        <path d="M50 14 L82 42 H70 V84 H30 V42 H18 Z" fill="currentColor" opacity="0.95" />
+        <rect x="43" y="58" width="14" height="26" rx="7" fill="var(--sidebar-bg)" />
+      </svg>
+    </span>
+  );
+}
 
 export default function App() {
-  const [api, setApi] = useState<ApiState>({ kind: 'memuat' });
-  const [unit, setUnit] = useState<UnitLevel>('MTs');
+  const [user, setUser] = useState<User | null>(null);
+  const [checking, setChecking] = useState(true);
+  const [page, setPage] = useState<Page>('dashboard');
+  const [dashboard, setDashboard] = useState<DashboardData | null>(null);
+  const [dashboardError, setDashboardError] = useState('');
+  const [unitId, setUnitId] = useState<string | null>(null);
   const [gelap, setGelap] = useState<boolean>(() => {
     const tersimpan = localStorage.getItem('lms-madrasah-tema');
     if (tersimpan) return tersimpan === 'gelap';
@@ -187,79 +86,124 @@ export default function App() {
   }, [gelap]);
 
   useEffect(() => {
-    let aktif = true;
-    fetch('/api/info')
-      .then((res) => {
-        if (!res.ok) throw new Error(String(res.status));
-        return res.json();
-      })
-      .then((body) => {
-        if (aktif) {
-          setApi({
-            kind: 'terhubung',
-            version: body.version,
-            database: DATABASE_LABEL[body.database?.status] ?? 'Status database tidak diketahui',
-          });
-        }
-      })
-      .catch(() => {
-        if (aktif) setApi({ kind: 'gagal' });
-      });
-    return () => {
-      aktif = false;
-    };
+    apiFetch<{ user: User }>('/api/auth/me')
+      .then((result) => setUser(result.user))
+      .catch(() => setUser(null))
+      .finally(() => setChecking(false));
   }, []);
 
-  const demo = useMemo(() => DEMO[unit], [unit]);
-  const totalKehadiran = demo.hadir + demo.sakit + demo.izin + demo.alpa;
-  const bar = (nilai: number) => `${Math.max(2, Math.round((nilai / totalKehadiran) * 100))}%`;
+  const loadDashboard = useCallback(
+    async (selectedUnitId: string | null) => {
+      if (!user || user.mustChangePassword) return;
+      try {
+        const params = selectedUnitId ? `?unitId=${selectedUnitId}` : '';
+        const result = await apiFetch<DashboardData>(`/api/dashboard${params}`);
+        setDashboard(result);
+        setDashboardError('');
+        if (!selectedUnitId && result.unit) setUnitId(result.unit.id);
+      } catch (error) {
+        setDashboardError(
+          error instanceof Error ? error.message : 'Gagal memuat dashboard.',
+        );
+      }
+    },
+    [user],
+  );
+
+  useEffect(() => {
+    void loadDashboard(unitId);
+    // unitId awal diisi dari respons pertama; perubahan unit memanggil ulang manual.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user]);
+
+  async function logout() {
+    try {
+      await apiJson('/api/auth/logout', 'POST');
+    } finally {
+      setUser(null);
+      setDashboard(null);
+      setPage('dashboard');
+    }
+  }
+
+  if (checking) {
+    return (
+      <div className="auth-shell">
+        <p className="auth-loading">Memuat LMS Madrasah…</p>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return <LoginPage gelap={gelap} onToggleTheme={() => setGelap((v) => !v)} onLogin={setUser} />;
+  }
+
+  if (user.mustChangePassword) {
+    return (
+      <ChangePasswordPage
+        user={user}
+        onDone={(updated) => setUser(updated)}
+        onLogout={() => void logout()}
+      />
+    );
+  }
+
+  const menu = [
+    { icon: ICONS.dashboard, label: 'Dashboard', page: 'dashboard' as Page, aktif: page === 'dashboard' },
+    { icon: ICONS.users, label: 'Data Master', page: 'master' as Page, aktif: page === 'master' },
+    { icon: ICONS.calendar, label: 'Jadwal', segera: true },
+    { icon: ICONS.check, label: 'Absensi', segera: true },
+    { icon: ICONS.book, label: 'Jurnal', segera: true },
+    { icon: ICONS.clipboard, label: 'Tugas & CBT', segera: true },
+    { icon: ICONS.award, label: 'Buku Nilai', segera: true },
+    { icon: ICONS.file, label: 'Ekspor RDM', segera: true },
+    { icon: ICONS.moon, label: 'Ramadhan', segera: true },
+    { icon: ICONS.message, label: 'Orang Tua', segera: true },
+  ];
+
+  const stats = dashboard?.stats ?? { students: 0, teachers: 0, classes: 0, subjects: 0 };
+  const unit = dashboard?.unit ?? null;
 
   return (
     <div className="shell">
-      {/* ---------- Sidebar (PC) ---------- */}
       <aside className="sidebar">
         <div className="brand">
-          <span className="brand-mark" aria-hidden="true">
-            <svg viewBox="0 0 100 100"><path d="M50 14 L82 42 H70 V84 H30 V42 H18 Z" fill="currentColor" opacity="0.95" /><rect x="43" y="58" width="14" height="26" rx="7" fill="var(--sidebar-bg)" /></svg>
-          </span>
+          <BrandMark />
           <span>
             <strong>LMS Madrasah</strong>
             <small>MI · MTs · MA</small>
           </span>
         </div>
-
         <nav className="side-nav" aria-label="Menu utama">
-          {MENU.map((item) => (
-            <a
+          {menu.map((item) => (
+            <button
               key={item.label}
-              href="#"
+              type="button"
               className={item.aktif ? 'side-link aktif' : 'side-link'}
               aria-current={item.aktif ? 'page' : undefined}
-              onClick={(e) => e.preventDefault()}
-              title={item.aktif ? undefined : 'Pratinjau — modul belum dibangun'}
+              disabled={Boolean(item.segera)}
+              title={item.segera ? 'Pratinjau — modul belum dibangun' : undefined}
+              onClick={() => item.page && setPage(item.page)}
             >
               <Icon path={item.icon} />
               <span>{item.label}</span>
-              {!item.aktif && <span className="soon">segera</span>}
-            </a>
+              {item.segera && <span className="soon">segera</span>}
+            </button>
           ))}
         </nav>
-
         <div className="side-foot">
           <p>Gratis · Open Source MIT</p>
           <p>Data tinggal di server madrasah sendiri.</p>
         </div>
       </aside>
 
-      {/* ---------- Konten ---------- */}
       <div className="content">
         <header className="topbar">
           <div className="topbar-title">
-            <strong>Dashboard</strong>
-            <span>Madrasah Contoh</span>
+            <strong>{page === 'dashboard' ? 'Dashboard' : 'Data Master'}</strong>
+            <span>{dashboard?.institution?.name ?? 'LMS Madrasah'}</span>
           </div>
           <div className="topbar-actions">
-            <span className="demo-chip">Data demo</span>
             <button
               type="button"
               className="icon-btn"
@@ -269,200 +213,419 @@ export default function App() {
             >
               <Icon path={gelap ? ICONS.sun : ICONS.moon} />
             </button>
-            <span className="avatar" aria-hidden="true">A</span>
+            <span className="user-chip">
+              <span className="avatar" aria-hidden="true">
+                {user.displayName.trim().charAt(0).toUpperCase() || 'U'}
+              </span>
+              <span className="user-meta">
+                <strong>{user.displayName}</strong>
+                <small>{user.roleLabel}</small>
+              </span>
+            </span>
+            <button type="button" className="btn btn-ghost btn-logout" onClick={() => void logout()}>
+              <Icon path={ICONS.logout} />
+              <span>Keluar</span>
+            </button>
           </div>
         </header>
 
         <main className="main">
-          <section className="hero">
-            <div className="hero-text">
-              <p className="eyebrow">Assalamu'alaikum, Admin Madrasah</p>
-              <h1>Guru mengisi sekali,<br />semuanya mengalir.</h1>
-              <p>
-                Data master mengalir ke absensi, jurnal, tugas/CBT, dan buku
-                nilai — lalu keluar sebagai berkas siap RDM, dan orang tua
-                menerima kabar lewat WhatsApp.
-              </p>
-              <div className="status" role="status">
-                <span
-                  className={
-                    'dot ' +
-                    (api.kind === 'terhubung' ? 'dot-ok' : api.kind === 'gagal' ? 'dot-error' : 'dot-loading')
-                  }
-                  aria-hidden="true"
-                />
-                {api.kind === 'memuat' && 'Memeriksa koneksi ke server…'}
-                {api.kind === 'terhubung' && `Server terhubung · versi ${api.version} · ${api.database}`}
-                {api.kind === 'gagal' && 'Server belum terjangkau — periksa layanan API.'}
-              </div>
-            </div>
-            <div className="hero-panel" aria-label="Pilih unit">
-              <p className="hero-panel-label">Mode unit</p>
-              <div className="unit-switch" role="tablist" aria-label="Jenjang madrasah">
-                {(Object.keys(DEMO) as UnitLevel[]).map((level) => (
-                  <button
-                    key={level}
-                    type="button"
-                    role="tab"
-                    aria-selected={unit === level}
-                    className={unit === level ? 'unit-btn aktif' : 'unit-btn'}
-                    onClick={() => setUnit(level)}
-                  >
-                    {level}
-                  </button>
-                ))}
-              </div>
-              <p className="hero-unit-name">{demo.nama}</p>
-              <p className="hero-unit-note">
-                {unit === 'MI' && 'Guru kelas · login PIN/QR · orang tua aktor utama'}
-                {unit === 'MTs' && 'Guru per mapel · CBT PTS/PAS · buku nilai per mapel'}
-                {unit === 'MA' && 'Peminatan · tryout · persiapan PTKIN & SNBT'}
-              </p>
-            </div>
-          </section>
-
-          {/* ---------- Statistik ---------- */}
-          <section className="stats" aria-label={`Statistik ${demo.nama} (data demo)`}>
-            <article className="stat">
-              <span className="stat-icon"><Icon path={ICONS.users} /></span>
-              <div>
-                <strong>{demo.siswa}</strong>
-                <span>Siswa aktif</span>
-              </div>
-              <small>{demo.rombel} rombel</small>
-            </article>
-            <article className="stat">
-              <span className="stat-icon"><Icon path={ICONS.book} /></span>
-              <div>
-                <strong>{demo.guru}</strong>
-                <span>Guru</span>
-              </div>
-              <small>jurnal {demo.jurnalTerisi}/{demo.jurnalTotal} terisi</small>
-            </article>
-            <article className="stat">
-              <span className="stat-icon"><Icon path={ICONS.check} /></span>
-              <div>
-                <strong>{demo.hadirPersen}%</strong>
-                <span>Kehadiran hari ini</span>
-              </div>
-              <small>{demo.hadir} dari {totalKehadiran} siswa</small>
-            </article>
-            <article className="stat">
-              <span className="stat-icon"><Icon path={ICONS.clipboard} /></span>
-              <div>
-                <strong>{demo.tugasAktif}</strong>
-                <span>Tugas aktif</span>
-              </div>
-              <small>{demo.ujianBerikut}</small>
-            </article>
-          </section>
-
-          {/* ---------- Kehadiran + mapel ---------- */}
-          <section className="panels">
-            <article className="panel">
-              <header>
-                <h2>Kehadiran hari ini</h2>
-                <span className="demo-chip">demo</span>
-              </header>
-              <div className="attendance">
-                <div className="ring" style={{ '--pct': demo.hadirPersen } as React.CSSProperties}>
-                  <strong>{demo.hadirPersen}%</strong>
-                  <span>hadir</span>
+          {page === 'master' ? (
+            <DataMaster
+              user={user}
+              units={dashboard?.units ?? []}
+              initialUnitId={unitId}
+            />
+          ) : (
+            <>
+              <section className="hero">
+                <div className="hero-text">
+                  <p className="eyebrow">Assalamu'alaikum, {user.displayName}</p>
+                  <h1>Guru mengisi sekali,<br />semuanya mengalir.</h1>
+                  <p>
+                    Data master mengalir ke absensi, jurnal, tugas/CBT, dan buku
+                    nilai — lalu keluar sebagai berkas siap RDM, dan orang tua
+                    menerima kabar lewat WhatsApp.
+                  </p>
+                  <div className="status" role="status">
+                    <span className="dot dot-ok" aria-hidden="true" />
+                    {dashboardError
+                      ? dashboardError
+                      : `Terhubung sebagai ${user.roleLabel} · angka di bawah data asli dari database`}
+                  </div>
                 </div>
-                <ul className="legend">
-                  <li><span className="swatch hadir" />Hadir <b>{demo.hadir}</b></li>
-                  <li><span className="swatch sakit" />Sakit <b>{demo.sakit}</b></li>
-                  <li><span className="swatch izin" />Izin <b>{demo.izin}</b></li>
-                  <li><span className="swatch alpa" />Alpa <b>{demo.alpa}</b></li>
-                </ul>
-              </div>
-              <div className="stack-bar" aria-hidden="true">
-                <span className="seg hadir" style={{ width: bar(demo.hadir) }} />
-                <span className="seg sakit" style={{ width: bar(demo.sakit) }} />
-                <span className="seg izin" style={{ width: bar(demo.izin) }} />
-                <span className="seg alpa" style={{ width: bar(demo.alpa) }} />
-              </div>
-              <p className="panel-note">
-                Orang tua siswa alpa menerima kabar WhatsApp otomatis (pratinjau).
-              </p>
-            </article>
+                <div className="hero-panel" aria-label="Pilih unit">
+                  <p className="hero-panel-label">Unit madrasah</p>
+                  <div className="unit-switch" role="tablist" aria-label="Jenjang madrasah">
+                    {(dashboard?.units ?? []).map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={unit?.id === item.id}
+                        className={unit?.id === item.id ? 'unit-btn aktif' : 'unit-btn'}
+                        onClick={() => {
+                          setUnitId(item.id);
+                          void loadDashboard(item.id);
+                        }}
+                      >
+                        {item.level}
+                      </button>
+                    ))}
+                    {(dashboard?.units ?? []).length === 0 && (
+                      <span className="hero-unit-note">Belum ada unit</span>
+                    )}
+                  </div>
+                  <p className="hero-unit-name">{unit?.name ?? 'Belum ada unit madrasah'}</p>
+                  <p className="hero-unit-note">
+                    {unit?.level === 'MI' && 'Guru kelas · login PIN/QR · orang tua aktor utama'}
+                    {unit?.level === 'MTs' && 'Guru per mapel · CBT PTS/PAS · buku nilai per mapel'}
+                    {unit?.level === 'MA' && 'Peminatan · tryout · persiapan PTKIN & SNBT'}
+                    {!unit && 'Jalankan data contoh atau hubungi admin sistem untuk membuat lembaga dan unit.'}
+                  </p>
+                </div>
+              </section>
 
-            <article className="panel">
-              <header>
-                <h2>Alur nilai sampai RDM</h2>
-                <span className="demo-chip">pratinjau</span>
-              </header>
-              <ol className="flow">
-                <li><span>1</span><div><strong>Impor data master</strong><small>Excel dari data EMIS operator</small></div></li>
-                <li><span>2</span><div><strong>Absensi, jurnal, tugas, CBT</strong><small>terisi dari jadwal dan rombel yang sama</small></div></li>
-                <li><span>3</span><div><strong>Buku nilai</strong><small>komponen fleksibel + KKTP</small></div></li>
-                <li><span>4</span><div><strong>Ekspor template RDM</strong><small>siap diunggah operator</small></div></li>
-              </ol>
-              <div className="subjects">
-                {demo.mapelUnggulan.map((mapel) => (
-                  <span key={mapel} className="subject-chip">{mapel}</span>
-                ))}
-              </div>
-              <p className="panel-note">
-                PAI dirinci: Al-Qur'an Hadis, Akidah Akhlak, Fikih, SKI, Bahasa Arab.
-              </p>
-            </article>
-          </section>
+              {dashboard?.empty && (
+                <section className="empty-state empty-dashboard">
+                  <h2>Data masih kosong — mulai dari data master</h2>
+                  <p>
+                    Langkah pertama: buat rombel, lalu impor siswa dan guru dari
+                    Excel/CSV memakai template. Setelah itu absensi, jurnal, dan
+                    modul berikutnya tinggal memakai data yang sama.
+                  </p>
+                  <button type="button" className="btn btn-primary" onClick={() => setPage('master')}>
+                    Buka Data Master
+                  </button>
+                </section>
+              )}
 
-          {/* ---------- Modul ---------- */}
-          <section aria-labelledby="modul">
-            <div className="section-head">
-              <h2 id="modul">Modul inti</h2>
-              <span className="demo-chip">pratinjau — belum dibangun</span>
-            </div>
-            <div className="modules">
-              {MODUL.map((modul) => (
-                <article className="module" key={modul.judul}>
-                  <span className="module-icon"><Icon path={modul.icon} /></span>
-                  <h3>{modul.judul}</h3>
-                  <p>{modul.isi}</p>
+              <section className="stats" aria-label={`Statistik ${unit?.name ?? 'madrasah'}`}>
+                <article className="stat">
+                  <span className="stat-icon"><Icon path={ICONS.users} /></span>
+                  <div><strong>{stats.students}</strong><span>Siswa aktif</span></div>
+                  <small>data asli database</small>
                 </article>
-              ))}
-            </div>
-          </section>
+                <article className="stat">
+                  <span className="stat-icon"><Icon path={ICONS.book} /></span>
+                  <div><strong>{stats.teachers}</strong><span>Guru</span></div>
+                  <small>terhubung ke unit ini</small>
+                </article>
+                <article className="stat">
+                  <span className="stat-icon"><Icon path={ICONS.calendar} /></span>
+                  <div><strong>{stats.classes}</strong><span>Rombel</span></div>
+                  <small>tahun ajaran aktif</small>
+                </article>
+                <article className="stat">
+                  <span className="stat-icon"><Icon path={ICONS.award} /></span>
+                  <div><strong>{stats.subjects}</strong><span>Mata pelajaran</span></div>
+                  <small>termasuk PAI rinci</small>
+                </article>
+              </section>
 
-          <section className="honest">
-            <span className="honest-icon"><Icon path={ICONS.spark} /></span>
-            <div>
-              <h2>Status proyek, apa adanya</h2>
-              <p>
-                Fondasi sudah siap: struktur aplikasi, skema database MI/MTs/MA,
-                data contoh, dan paket pemasangan Docker. Angka di halaman ini
-                data demo untuk pratinjau tampilan. Langkah berikutnya:
-                autentikasi, impor data master, lalu absensi dan jurnal.
-              </p>
-            </div>
-          </section>
+              <section className="panels">
+                <article className="panel">
+                  <header>
+                    <h2>Kesiapan data master</h2>
+                    <span className="demo-chip">data asli</span>
+                  </header>
+                  <ul className="readiness">
+                    <li className={stats.classes > 0 ? 'done' : ''}>
+                      <span>{stats.classes > 0 ? '✓' : '1'}</span>
+                      Rombel dibuat ({stats.classes})
+                    </li>
+                    <li className={stats.teachers > 0 ? 'done' : ''}>
+                      <span>{stats.teachers > 0 ? '✓' : '2'}</span>
+                      Guru terhubung ke unit ({stats.teachers})
+                    </li>
+                    <li className={stats.students > 0 ? 'done' : ''}>
+                      <span>{stats.students > 0 ? '✓' : '3'}</span>
+                      Siswa aktif terdaftar ({stats.students})
+                    </li>
+                    <li className={stats.subjects > 0 ? 'done' : ''}>
+                      <span>{stats.subjects > 0 ? '✓' : '4'}</span>
+                      Mata pelajaran tersedia ({stats.subjects})
+                    </li>
+                  </ul>
+                  <button type="button" className="btn btn-primary" onClick={() => setPage('master')}>
+                    Kelola Data Master
+                  </button>
+                </article>
 
-          <footer className="footer">
-            <p>
-              <Icon path={ICONS.database} /> Self-hosted di server madrasah ·
-              gratis · open source MIT · nama kerja sementara
-            </p>
-          </footer>
+                <article className="panel">
+                  <header>
+                    <h2>Alur nilai sampai RDM</h2>
+                    <span className="demo-chip">pratinjau</span>
+                  </header>
+                  <ol className="flow">
+                    <li><span>1</span><div><strong>Impor data master</strong><small>Excel dari data EMIS operator</small></div></li>
+                    <li><span>2</span><div><strong>Absensi, jurnal, tugas, CBT</strong><small>terisi dari jadwal dan rombel yang sama</small></div></li>
+                    <li><span>3</span><div><strong>Buku nilai</strong><small>komponen fleksibel + KKTP</small></div></li>
+                    <li><span>4</span><div><strong>Ekspor template RDM</strong><small>siap diunggah operator</small></div></li>
+                  </ol>
+                  <p className="panel-note">
+                    PAI dirinci: Al-Qur'an Hadis, Akidah Akhlak, Fikih, SKI, Bahasa Arab.
+                  </p>
+                </article>
+              </section>
+
+              <section aria-labelledby="modul">
+                <div className="section-head">
+                  <h2 id="modul">Modul berikutnya</h2>
+                  <span className="demo-chip">pratinjau — belum dibangun</span>
+                </div>
+                <div className="modules">
+                  {MODUL.map((modul) => (
+                    <article className="module" key={modul.judul}>
+                      <span className="module-icon"><Icon path={modul.icon} /></span>
+                      <h3>{modul.judul}</h3>
+                      <p>{modul.isi}</p>
+                    </article>
+                  ))}
+                </div>
+              </section>
+
+              <section className="honest">
+                <span className="honest-icon"><Icon path={ICONS.spark} /></span>
+                <div>
+                  <h2>Status proyek, apa adanya</h2>
+                  <p>
+                    Autentikasi, otorisasi per peran, data master, dan impor
+                    Excel/CSV sudah berfungsi dengan data asli. Absensi, jurnal,
+                    CBT, buku nilai, ekspor RDM, WhatsApp, dan Program Ramadhan
+                    masih pratinjau — belum dibangun, tidak pura-pura berfungsi.
+                  </p>
+                </div>
+              </section>
+
+              <footer className="footer">
+                <p>
+                  <Icon path={ICONS.database} /> Self-hosted di server madrasah ·
+                  gratis · open source MIT · nama kerja sementara
+                </p>
+              </footer>
+            </>
+          )}
         </main>
       </div>
 
-      {/* ---------- Navigasi bawah (HP) ---------- */}
       <nav className="bottom-nav" aria-label="Navigasi bawah">
-        {MENU.slice(0, 5).map((item) => (
-          <a
-            key={item.label}
-            href="#"
-            className={item.aktif ? 'bottom-link aktif' : 'bottom-link'}
-            aria-current={item.aktif ? 'page' : undefined}
-            onClick={(e) => e.preventDefault()}
-          >
-            <Icon path={item.icon} />
-            <span>{item.label.replace('Data Master', 'Data').replace('Tugas & CBT', 'CBT')}</span>
-          </a>
-        ))}
+        <button
+          type="button"
+          className={page === 'dashboard' ? 'bottom-link aktif' : 'bottom-link'}
+          onClick={() => setPage('dashboard')}
+        >
+          <Icon path={ICONS.dashboard} /><span>Dashboard</span>
+        </button>
+        <button
+          type="button"
+          className={page === 'master' ? 'bottom-link aktif' : 'bottom-link'}
+          onClick={() => setPage('master')}
+        >
+          <Icon path={ICONS.users} /><span>Data</span>
+        </button>
+        <button type="button" className="bottom-link" disabled title="Pratinjau — belum dibangun">
+          <Icon path={ICONS.check} /><span>Absensi</span>
+        </button>
+        <button type="button" className="bottom-link" disabled title="Pratinjau — belum dibangun">
+          <Icon path={ICONS.clipboard} /><span>CBT</span>
+        </button>
+        <button type="button" className="bottom-link" onClick={() => void logout()}>
+          <Icon path={ICONS.logout} /><span>Keluar</span>
+        </button>
       </nav>
+    </div>
+  );
+}
+
+function LoginPage({
+  gelap,
+  onToggleTheme,
+  onLogin,
+}: {
+  gelap: boolean;
+  onToggleTheme: () => void;
+  onLogin: (user: User) => void;
+}) {
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    setError('');
+    try {
+      const result = await apiJson<{ user: User }>('/api/auth/login', 'POST', {
+        username,
+        password,
+      });
+      onLogin(result.user);
+    } catch (err) {
+      setError(
+        err instanceof ApiClientError
+          ? err.message
+          : 'Tidak bisa terhubung ke server. Periksa koneksi lalu coba lagi.',
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="auth-shell">
+      <button
+        type="button"
+        className="icon-btn auth-theme"
+        onClick={onToggleTheme}
+        aria-label={gelap ? 'Ganti ke mode terang' : 'Ganti ke mode gelap'}
+      >
+        <Icon path={gelap ? ICONS.sun : ICONS.moon} />
+      </button>
+      <section className="auth-card">
+        <div className="auth-brand">
+          <BrandMark />
+          <div>
+            <strong>LMS Madrasah</strong>
+            <small>MI · MTs · MA dalam satu sistem</small>
+          </div>
+        </div>
+        <h1>Assalamu'alaikum</h1>
+        <p className="auth-subtitle">
+          Masuk untuk mengelola madrasah Anda. Data anak tinggal di server
+          madrasah sendiri — gratis dan open source.
+        </p>
+        <form onSubmit={submit} className="auth-form">
+          <label>
+            Nama pengguna
+            <input
+              required
+              autoComplete="username"
+              value={username}
+              onChange={(event) => setUsername(event.target.value)}
+              placeholder="admin"
+            />
+          </label>
+          <label>
+            Kata sandi
+            <input
+              required
+              type="password"
+              autoComplete="current-password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              placeholder="••••••••"
+            />
+          </label>
+          {error && <p className="alert alert-error" role="alert">{error}</p>}
+          <button type="submit" className="btn btn-primary btn-block" disabled={busy}>
+            {busy ? 'Memeriksa…' : 'Masuk'}
+          </button>
+        </form>
+        <p className="auth-note">
+          <Icon path={ICONS.lock} /> Sesi aman dengan cookie httpOnly. Lupa kata
+          sandi? Hubungi admin madrasah Anda.
+        </p>
+      </section>
+      <p className="auth-foot">Gratis · Open Source MIT · Self-hosted</p>
+    </div>
+  );
+}
+
+function ChangePasswordPage({
+  user,
+  onDone,
+  onLogout,
+}: {
+  user: User;
+  onDone: (user: User) => void;
+  onLogout: () => void;
+}) {
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    if (newPassword !== confirmPassword) {
+      setError('Konfirmasi kata sandi baru tidak sama.');
+      return;
+    }
+    setBusy(true);
+    setError('');
+    try {
+      const result = await apiJson<{ user: User }>('/api/auth/change-password', 'POST', {
+        currentPassword,
+        newPassword,
+      });
+      onDone(result.user);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal mengganti kata sandi.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="auth-shell">
+      <section className="auth-card">
+        <div className="auth-brand">
+          <BrandMark />
+          <div>
+            <strong>LMS Madrasah</strong>
+            <small>{user.displayName} · {user.roleLabel}</small>
+          </div>
+        </div>
+        <h1>Ganti kata sandi awal</h1>
+        <p className="auth-subtitle">
+          Demi keamanan, kata sandi awal wajib diganti sebelum melanjutkan.
+          Pilih minimal 8 karakter yang hanya Anda ketahui.
+        </p>
+        <form onSubmit={submit} className="auth-form">
+          <label>
+            Kata sandi saat ini
+            <input
+              required
+              type="password"
+              autoComplete="current-password"
+              value={currentPassword}
+              onChange={(event) => setCurrentPassword(event.target.value)}
+            />
+          </label>
+          <label>
+            Kata sandi baru
+            <input
+              required
+              type="password"
+              autoComplete="new-password"
+              minLength={8}
+              value={newPassword}
+              onChange={(event) => setNewPassword(event.target.value)}
+            />
+          </label>
+          <label>
+            Ulangi kata sandi baru
+            <input
+              required
+              type="password"
+              autoComplete="new-password"
+              minLength={8}
+              value={confirmPassword}
+              onChange={(event) => setConfirmPassword(event.target.value)}
+            />
+          </label>
+          {error && <p className="alert alert-error" role="alert">{error}</p>}
+          <button type="submit" className="btn btn-primary btn-block" disabled={busy}>
+            {busy ? 'Menyimpan…' : 'Simpan Kata Sandi Baru'}
+          </button>
+          <button type="button" className="btn btn-ghost btn-block" onClick={onLogout}>
+            Keluar
+          </button>
+        </form>
+      </section>
     </div>
   );
 }

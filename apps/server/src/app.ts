@@ -1,8 +1,51 @@
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
+import {
+  changePassword,
+  clearedSessionCookie,
+  isSecureRequest,
+  login,
+  logout,
+  publicUser,
+  requireUser,
+  sessionCookie,
+} from './auth';
 import { APP_DISPLAY_NAME, APP_NAME, APP_VERSION, type Config } from './config';
-import { checkDatabase } from './db';
+import { checkDatabase, createPgDb, type Db } from './db';
+import {
+  ApiError,
+  assertSameOrigin,
+  readBody,
+  readJson,
+  sendError,
+  sendJson,
+} from './http';
+import {
+  assertExportKind,
+  assertImportKind,
+  exportMaster,
+  importConfirm,
+  importPreview,
+  templateFile,
+} from './importExport';
+import {
+  createClass,
+  createStudent,
+  createSubject,
+  createTeacher,
+  dashboard,
+  listClasses,
+  listStudents,
+  listSubjects,
+  listTeachers,
+  listUnits,
+  updateClass,
+  updateStudent,
+  updateSubject,
+  updateTeacher,
+  updateUnit,
+} from './master';
 
 const MIME_TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -17,23 +60,9 @@ const MIME_TYPES: Record<string, string> = {
   '.woff2': 'font/woff2',
 };
 
-function sendJson(res: http.ServerResponse, status: number, body: unknown): void {
-  const payload = JSON.stringify(body);
-  res.writeHead(status, {
-    'Content-Type': 'application/json; charset=utf-8',
-    'Content-Length': Buffer.byteLength(payload),
-    'Cache-Control': 'no-store',
-  });
-  res.end(payload);
-}
-
-function sendError(
-  res: http.ServerResponse,
-  status: number,
-  code: string,
-  message: string,
-): void {
-  sendJson(res, status, { error: { code, message } });
+export interface AppDeps {
+  /** Database suntikan untuk pengujian; produksi memakai DATABASE_URL. */
+  db?: Db | null;
 }
 
 function serveStatic(config: Config, urlPath: string, res: http.ServerResponse): boolean {
@@ -42,9 +71,8 @@ function serveStatic(config: Config, urlPath: string, res: http.ServerResponse):
 
   const requested = urlPath === '/' ? '/index.html' : urlPath;
   const filePath = path.normalize(path.join(config.webDist, requested));
-  // Cegah path traversal keluar dari folder build web.
   if (!filePath.startsWith(path.normalize(config.webDist))) {
-    sendError(res, 403, 'forbidden', 'Akses ditolak.');
+    sendError(res, new ApiError(403, 'forbidden', 'Akses ditolak.'));
     return true;
   }
 
@@ -54,15 +82,44 @@ function serveStatic(config: Config, urlPath: string, res: http.ServerResponse):
   const isIndex = target === indexFile;
   res.writeHead(200, {
     'Content-Type': MIME_TYPES[ext] ?? 'application/octet-stream',
-    // index.html tidak boleh di-cache agar update langsung terlihat;
-    // aset ber-hash dari Vite aman di-cache lama.
     'Cache-Control': isIndex ? 'no-cache' : 'public, max-age=31536000, immutable',
   });
   fs.createReadStream(target).pipe(res);
   return true;
 }
 
-export function createApp(config: Config): http.Server {
+function sendFile(
+  res: http.ServerResponse,
+  file: { buffer: Buffer; contentType: string; filename: string },
+): void {
+  res.writeHead(200, {
+    'Content-Type': file.contentType,
+    'Content-Length': file.buffer.length,
+    'Content-Disposition': `attachment; filename="${file.filename}"`,
+    'Cache-Control': 'no-store',
+  });
+  res.end(file.buffer);
+}
+
+export function createApp(config: Config, deps: AppDeps = {}): http.Server {
+  const db: Db | null =
+    deps.db !== undefined
+      ? deps.db
+      : config.databaseUrl
+        ? createPgDb(config.databaseUrl)
+        : null;
+
+  const requireDb = (): Db => {
+    if (!db) {
+      throw new ApiError(
+        503,
+        'database_not_configured',
+        'Database belum dikonfigurasi di server ini. Atur DATABASE_URL lalu mulai ulang.',
+      );
+    }
+    return db;
+  };
+
   return http.createServer(async (req, res) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('X-Frame-Options', 'DENY');
@@ -71,11 +128,12 @@ export function createApp(config: Config): http.Server {
     try {
       const url = new URL(req.url ?? '/', 'http://localhost');
       const pathname = decodeURIComponent(url.pathname);
+      const method = req.method ?? 'GET';
+      const secure = isSecureRequest(req, config.cookieSecure);
 
       if (pathname === '/health' || pathname === '/api/info') {
-        if (req.method !== 'GET') {
-          sendError(res, 405, 'method_not_allowed', 'Metode tidak diizinkan.');
-          return;
+        if (method !== 'GET') {
+          throw new ApiError(405, 'method_not_allowed', 'Metode tidak diizinkan.');
         }
         if (pathname === '/health') {
           sendJson(res, 200, {
@@ -86,7 +144,12 @@ export function createApp(config: Config): http.Server {
           });
           return;
         }
-        const database = await checkDatabase(config.databaseUrl);
+        const database = db
+          ? await db
+              .query('SELECT 1')
+              .then(() => 'connected' as const)
+              .catch(() => 'unreachable' as const)
+          : await checkDatabase(config.databaseUrl);
         sendJson(res, 200, {
           name: APP_NAME,
           displayName: APP_DISPLAY_NAME,
@@ -94,30 +157,218 @@ export function createApp(config: Config): http.Server {
           description:
             'LMS gratis dan open source untuk madrasah MI, MTs, dan MA, dipasang di server madrasah sendiri.',
           database: { status: database },
-          auth: 'belum_tersedia',
+          auth: 'tersedia',
         });
         return;
       }
 
       if (pathname.startsWith('/api/')) {
-        sendError(res, 404, 'not_found', 'Endpoint tidak ditemukan.');
+        if (method !== 'GET') assertSameOrigin(req);
+        const knownApi =
+          pathname.startsWith('/api/auth/') ||
+          pathname === '/api/dashboard' ||
+          pathname === '/api/units' ||
+          /^\/api\/(units|students|teachers|classes|subjects)(\/|$)/.test(pathname) ||
+          pathname.startsWith('/api/import/') ||
+          pathname.startsWith('/api/export/');
+        if (!knownApi) {
+          throw new ApiError(404, 'not_found', 'Endpoint tidak ditemukan.');
+        }
+        const database = requireDb();
+
+        // --- Autentikasi ---
+        if (pathname === '/api/auth/login' && method === 'POST') {
+          const body = await readJson<Record<string, unknown>>(req);
+          const { user, token } = await login(
+            database,
+            req,
+            body.username,
+            body.password,
+            config.sessionTtlDays,
+          );
+          sendJson(res, 200, { user: publicUser(user) }, {
+            'Set-Cookie': sessionCookie(token, config.sessionTtlDays, secure),
+          });
+          return;
+        }
+        if (pathname === '/api/auth/me' && method === 'GET') {
+          const user = await requireUser(database, req, {
+            allowMustChangePassword: true,
+          });
+          sendJson(res, 200, { user: publicUser(user) });
+          return;
+        }
+        if (pathname === '/api/auth/logout' && method === 'POST') {
+          const user = await requireUser(database, req, {
+            allowMustChangePassword: true,
+          });
+          await logout(database, user);
+          sendJson(res, 200, { ok: true }, {
+            'Set-Cookie': clearedSessionCookie(secure),
+          });
+          return;
+        }
+        if (pathname === '/api/auth/change-password' && method === 'POST') {
+          const user = await requireUser(database, req, {
+            allowMustChangePassword: true,
+          });
+          const body = await readJson<Record<string, unknown>>(req);
+          await changePassword(database, user, body.currentPassword, body.newPassword);
+          sendJson(res, 200, {
+            user: publicUser({ ...user, mustChangePassword: false }),
+          });
+          return;
+        }
+
+        // Semua endpoint di bawah wajib login dan kata sandi awal sudah diganti.
+        const user = await requireUser(database, req);
+
+        if (pathname === '/api/dashboard' && method === 'GET') {
+          sendJson(res, 200, await dashboard(database, user, url));
+          return;
+        }
+        if (pathname === '/api/units' && method === 'GET') {
+          sendJson(res, 200, await listUnits(database, user));
+          return;
+        }
+        const unitMatch = pathname.match(/^\/api\/units\/([^/]+)$/);
+        if (unitMatch && method === 'PUT') {
+          const body = await readJson<Record<string, unknown>>(req);
+          sendJson(res, 200, { data: await updateUnit(database, user, unitMatch[1], body) });
+          return;
+        }
+
+        const collections = {
+          students: {
+            list: listStudents,
+            create: createStudent,
+            update: updateStudent,
+            label: 'siswa',
+          },
+          teachers: {
+            list: listTeachers,
+            create: createTeacher,
+            update: updateTeacher,
+            label: 'guru',
+          },
+          classes: {
+            list: listClasses,
+            create: createClass,
+            update: updateClass,
+            label: 'rombel',
+          },
+          subjects: {
+            list: listSubjects,
+            create: createSubject,
+            update: updateSubject,
+            label: 'mata pelajaran',
+          },
+        } as const;
+
+        for (const [name, handlers] of Object.entries(collections)) {
+          if (pathname === `/api/${name}` && method === 'GET') {
+            sendJson(res, 200, await handlers.list(database, user, url));
+            return;
+          }
+          if (pathname === `/api/${name}` && method === 'POST') {
+            const body = await readJson<Record<string, unknown>>(req);
+            sendJson(res, 201, { data: await handlers.create(database, user, body) });
+            return;
+          }
+          const itemMatch = pathname.match(new RegExp(`^/api/${name}/([^/]+)$`));
+          if (itemMatch && method === 'PUT') {
+            const body = await readJson<Record<string, unknown>>(req);
+            sendJson(res, 200, {
+              data: await handlers.update(database, user, itemMatch[1], body),
+            });
+            return;
+          }
+          if (itemMatch && method === 'DELETE') {
+            throw new ApiError(
+              405,
+              'method_not_allowed',
+              `Data ${handlers.label} tidak dihapus permanen. Ubah statusnya menjadi tidak aktif/lulus/pindah/keluar agar riwayatnya tetap ada.`,
+            );
+          }
+        }
+
+        // --- Impor & ekspor ---
+        const templateMatch = pathname.match(/^\/api\/import\/templates\/([^/]+)$/);
+        if (templateMatch && method === 'GET') {
+          const kind = assertImportKind(templateMatch[1]);
+          sendFile(res, await templateFile(kind, url.searchParams.get('format') ?? 'csv'));
+          return;
+        }
+        const importMatch = pathname.match(/^\/api\/import\/([^/]+)\/(preview|confirm)$/);
+        if (importMatch && method === 'POST') {
+          const kind = assertImportKind(importMatch[1]);
+          const buffer = await readBody(req, 10 * 1024 * 1024);
+          const format = url.searchParams.get('format') ?? '';
+          const filename =
+            url.searchParams.get('filename') ??
+            (typeof req.headers['x-file-name'] === 'string'
+              ? req.headers['x-file-name']
+              : '');
+          if (importMatch[2] === 'preview') {
+            sendJson(
+              res,
+              200,
+              await importPreview(database, user, kind, buffer, format, filename),
+            );
+          } else {
+            sendJson(
+              res,
+              200,
+              await importConfirm(
+                database,
+                user,
+                kind,
+                buffer,
+                format,
+                filename,
+                url.searchParams.get('createAccounts') === '1',
+              ),
+            );
+          }
+          return;
+        }
+        const exportMatch = pathname.match(/^\/api\/export\/([^/]+)$/);
+        if (exportMatch && method === 'GET') {
+          const kind = assertExportKind(exportMatch[1]);
+          sendFile(
+            res,
+            await exportMaster(
+              database,
+              user,
+              kind,
+              url.searchParams.get('format') ?? 'csv',
+              url,
+            ),
+          );
+          return;
+        }
+
+        throw new ApiError(404, 'not_found', 'Endpoint tidak ditemukan.');
+      }
+
+      if (method === 'GET' && serveStatic(config, pathname, res)) {
         return;
       }
 
-      if (req.method === 'GET' && serveStatic(config, pathname, res)) {
-        return;
-      }
-
-      sendError(
-        res,
+      throw new ApiError(
         404,
         'not_found',
         'Halaman tidak ditemukan. Build web belum tersedia di server ini.',
       );
     } catch (error) {
+      if (error instanceof ApiError) {
+        if (!res.headersSent) sendError(res, error);
+        else res.end();
+        return;
+      }
       console.error('Kesalahan server:', error);
       if (!res.headersSent) {
-        sendError(res, 500, 'internal_error', 'Terjadi kesalahan di server.');
+        sendError(res, new ApiError(500, 'internal_error', 'Terjadi kesalahan di server.'));
       } else {
         res.end();
       }
