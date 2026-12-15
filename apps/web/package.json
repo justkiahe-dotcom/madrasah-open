@@ -10,7 +10,7 @@
     "typescript": "^5.7.2",
     "vite": "^6.0.5"
   },
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "name": "@madrasah-open/web",
   "private": true,
   "scripts": {
@@ -20,5 +20,5 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "type": "module",
-  "version": "0.5.0"
+  "version": "0.6.0"
 }

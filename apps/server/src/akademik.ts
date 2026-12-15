@@ -15,6 +15,11 @@ import {
   str,
   visibleUnitIds,
 } from './master';
+import {
+  notifyAttendance,
+  notifyLeaveDecision,
+  safeNotify,
+} from './notifications';
 
 /*
  * Jadwal pelajaran, absensi, dan jurnal mengajar.
@@ -886,7 +891,7 @@ export async function saveAttendanceBulk(
   user: CurrentUser,
   body: Record<string, unknown>,
 ) {
-  await institutionOrThrow(db, user);
+  const institutionId = await institutionOrThrow(db, user);
   const classId = requiredStr(body.classId, 'classId', 'Rombel');
   const klass = await classOrThrow(db, classId);
   const date = validDate(body.date ?? todayWib());
@@ -960,6 +965,27 @@ export async function saveAttendanceBulk(
     { date, source, slotId, records: cleaned },
     klass.unit_id,
   );
+  // Kabar WhatsApp ketidakhadiran harian (alpa/sakit/izin). Absensi per
+  // mapel tidak dikabari agar orang tua tidak menerima pesan beruntun.
+  // Simpan ulang status yang sama tidak mengirim ulang (dedupe_key);
+  // perubahan status membuat kabar baru.
+  if (source === 'daily') {
+    const beforeStatus = new Map(
+      (before.rows as Array<Record<string, unknown>>).map((row) => [
+        String(row.studentId), String(row.status),
+      ]),
+    );
+    for (const record of cleaned) {
+      if (!['absent', 'sick', 'permission'].includes(record.status)) continue;
+      if (beforeStatus.get(record.studentId) === record.status) continue;
+      await safeNotify('ketidakhadiran', () => notifyAttendance(db, {
+        institutionId,
+        studentId: record.studentId,
+        date,
+        status: record.status,
+      }));
+    }
+  }
   const rosterUrl = new URL('http://localhost/api/attendance/roster');
   rosterUrl.searchParams.set('classId', classId);
   rosterUrl.searchParams.set('date', date);
@@ -1255,6 +1281,20 @@ export async function createLeaveRequest(
     [result.rows[0].id],
   );
   await audit(db, user, 'create', 'leave_request', result.rows[0].id, null, row.rows[0], student.rows[0].unit_id);
+  if (status === 'approved') {
+    const institutionId = await institutionOrThrow(db, user);
+    await safeNotify('keputusan izin', () => notifyLeaveDecision(db, {
+      institutionId,
+      leaveRequestId: result.rows[0].id,
+      studentId,
+      kind,
+      startsOn,
+      endsOn,
+      status,
+      decisionNote: null,
+      requestedByUserId: user.id,
+    }));
+  }
   return row.rows[0];
 }
 
@@ -1266,8 +1306,14 @@ export async function decideLeaveRequest(
 ) {
   requireRole(user, [...ADMIN_ROLES, 'teacher']);
   if (!isUuid(id)) throw new ApiError(404, 'not_found', 'Pengajuan izin tidak ditemukan.');
-  const existing = await db.query<{ unit_id: string; student_id: string; status: string }>(
-    'SELECT unit_id, student_id, status FROM leave_requests WHERE id = $1',
+  const existing = await db.query<{
+    unit_id: string; student_id: string; status: string; kind: string;
+    starts_on: string; ends_on: string; requested_by: string | null;
+  }>(
+    `SELECT unit_id, student_id, status, kind,
+            to_char(starts_on, 'YYYY-MM-DD') AS starts_on,
+            to_char(ends_on, 'YYYY-MM-DD') AS ends_on, requested_by
+     FROM leave_requests WHERE id = $1`,
     [id],
   );
   if (!existing.rows[0]) throw new ApiError(404, 'not_found', 'Pengajuan izin tidak ditemukan.');
@@ -1298,6 +1344,18 @@ export async function decideLeaveRequest(
     [id],
   );
   await audit(db, user, 'decide', 'leave_request', id, existing.rows[0], row.rows[0], existing.rows[0].unit_id);
+  const institutionId = await institutionOrThrow(db, user);
+  await safeNotify('keputusan izin', () => notifyLeaveDecision(db, {
+    institutionId,
+    leaveRequestId: id,
+    studentId: existing.rows[0].student_id,
+    kind: existing.rows[0].kind,
+    startsOn: existing.rows[0].starts_on,
+    endsOn: existing.rows[0].ends_on,
+    status,
+    decisionNote: nullableStr(body.decisionNote),
+    requestedByUserId: existing.rows[0].requested_by,
+  }));
   return row.rows[0];
 }
 

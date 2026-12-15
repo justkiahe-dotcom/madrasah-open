@@ -40,4 +40,10 @@ tangan madrasah.
 ## Lisensi
 
 Dengan berkontribusi, Anda setuju kontribusi Anda dilisensikan di bawah
-lisensi MIT yang sama dengan proyek ini.
+Lisensi Madrasah Open 1.0 yang sama dengan proyek ini: kode sumber
+terbuka, gratis untuk madrasah, bebas dipakai dan disebarluaskan, tetapi
+tidak boleh dijual (termasuk biaya lisensi/akses/langganan untuk
+perangkat lunak atau turunannya); jasa pemasangan, pelatihan, dukungan,
+dan hosting berbayar diperbolehkan. Lihat [LICENSE](LICENSE). Catatan:
+versi sampai dengan 0.5.0 sempat berlisensi MIT dan salinan versi itu
+tetap tunduk pada MIT; lisensi baru berlaku mulai 0.6.0.

@@ -1,9 +1,9 @@
 {
-  "description": "LMS gratis dan open source untuk madrasah MI, MTs, dan MA — self-hosted di server madrasah sendiri.",
+  "description": "LMS berkode sumber terbuka, gratis untuk madrasah MI, MTs, dan MA, tidak boleh dijual — self-hosted di server madrasah sendiri.",
   "engines": {
     "node": ">=22"
   },
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "name": "madrasah-open",
   "private": true,
   "scripts": {
@@ -15,7 +15,7 @@
     "test": "npm run test --workspace=@madrasah-open/server",
     "typecheck": "npm run typecheck --workspaces --if-present"
   },
-  "version": "0.5.0",
+  "version": "0.6.0",
   "workspaces": [
     "apps/*"
   ]

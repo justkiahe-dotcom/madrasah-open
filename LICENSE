@@ -1,21 +1,98 @@
-MIT License
+Lisensi Madrasah Open 1.0
+==========================
 
-Copyright (c) 2026 Iman Firmansyah
+Hak cipta (c) 2026 Iman Firmansyah dan para kontributor Madrasah Open.
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+Lisensi ini berlaku untuk perangkat lunak Madrasah Open mulai versi 0.6.0.
+Versi sampai dengan 0.5.0 sempat dirilis di bawah Lisensi MIT; salinan
+versi tersebut yang sudah diterima tetap tunduk pada Lisensi MIT dan tidak
+ditarik kembali oleh lisensi ini.
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+Madrasah Open adalah perangkat lunak berkode sumber terbuka yang gratis
+untuk madrasah: bebas dipakai dan disebarluaskan tanpa biaya, tetapi
+TIDAK BOLEH DIJUAL. Jasa di sekitarnya (pemasangan, pelatihan, dukungan,
+hosting) boleh berbayar. Rinciannya sebagai berikut.
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+1. Hak yang diberikan
+---------------------
+
+Dengan mematuhi lisensi ini, setiap orang diberi hak tanpa biaya untuk:
+
+  a. memakai perangkat lunak ini untuk keperluan apa pun, termasuk
+     menjalankan madrasah, yayasan, atau lembaga pendidikan;
+  b. menyalin dan menyebarluaskan perangkat lunak ini, dalam bentuk kode
+     sumber maupun bentuk terpasang (binary/build), secara gratis;
+  c. mengubah, menyesuaikan, dan menggabungkan perangkat lunak ini dengan
+     perangkat lunak lain; dan
+  d. menyebarluaskan hasil perubahan atau turunan tersebut secara gratis
+     dengan lisensi yang sama seperti lisensi ini.
+
+2. Larangan menjual perangkat lunak
+-----------------------------------
+
+DILARANG menjual perangkat lunak ini atau turunannya, dalam bentuk apa
+pun, termasuk tetapi tidak terbatas pada:
+
+  a. memungut biaya lisensi, biaya akses, biaya langganan, atau biaya
+     per siswa/per pengguna untuk perangkat lunak ini atau turunannya;
+  b. menyewakan perangkat lunak ini atau turunannya;
+  c. mengganti nama, merek, atau tampilan perangkat lunak ini lalu
+     menjualnya seolah-olah produk sendiri; dan
+  d. membungkus perangkat lunak ini ke dalam paket berbayar yang pada
+     hakikatnya memungut bayaran untuk perangkat lunaknya, bukan untuk
+     jasa yang menyertainya.
+
+Larangan ini berlaku juga untuk hasil perubahan dan turunan perangkat
+lunak ini, siapa pun yang membuatnya.
+
+3. Jasa berbayar diperbolehkan
+------------------------------
+
+Bayaran untuk JASA di sekitar perangkat lunak ini DIPERBOLEHKAN, antara
+lain jasa pemasangan, konfigurasi, pelatihan, pendampingan, dukungan
+teknis, pemeliharaan, serta hosting dan operasional server, selama:
+
+  a. perangkat lunaknya sendiri diberikan secara gratis;
+  b. penerima menerima hak yang sama seperti dalam lisensi ini, termasuk
+     hak memakai, menyalin, mengubah, dan menyebarluaskan secara gratis;
+     dan
+  c. penerima tidak dilarang memasang atau memindahkan perangkat lunak
+     ini ke servernya sendiri.
+
+4. Atribusi dan teks lisensi
+----------------------------
+
+Setiap salinan atau bagian substansial perangkat lunak ini, termasuk
+hasil perubahan dan turunannya, wajib mempertahankan:
+
+  a. pemberitahuan hak cipta di atas;
+  b. teks lisensi ini secara utuh; dan
+  c. penyebutan nama "Madrasah Open" sebagai asal perangkat lunak ini,
+     misalnya pada halaman "Tentang" atau dokumentasi yang menyertainya.
+
+5. Dependensi pihak ketiga
+--------------------------
+
+Komponen pihak ketiga yang disertakan atau dipakai perangkat lunak ini
+(misalnya pustaka npm) tetap tunduk pada lisensinya masing-masing dan
+tidak diubah oleh lisensi ini.
+
+6. Tanpa garansi
+----------------
+
+PERANGKAT LUNAK INI DIBERIKAN "SEBAGAIMANA ADANYA" (AS IS), TANPA
+GARANSI APA PUN, TERSURAT MAUPUN TERSIRAT, TERMASUK GARANSI KELAYAKAN
+UNTUK TUJUAN TERTENTU DAN TIDAK MELANGGAR HAK PIHAK LAIN. DALAM HAL APA
+PUN, PEMEGANG HAK CIPTA DAN PARA KONTRIBUTOR TIDAK BERTANGGUNG JAWAB
+ATAS KLAIM, KERUGIAN, ATAU TANGGUNG JAWAB LAIN YANG TIMBUL DARI
+PENGGUNAAN PERANGKAT LUNAK INI.
+
+---
+Ringkasan dwibahasa (bukan pengganti teks di atas):
+Madrasah Open is source-available and free for madrasahs: you may use,
+copy, modify, and redistribute it free of charge, but you may NOT sell
+it or charge license/access/subscription fees for the software or its
+derivatives. Paid services around it (installation, training, support,
+hosting) are allowed as long as the software itself stays free and
+recipients receive the same rights. Keep the copyright notice, this
+license text, and Madrasah Open attribution. No warranty.

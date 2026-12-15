@@ -7,6 +7,12 @@ import { BankSoalPage } from './BankSoal';
 import { ExamsPage } from './Cbt';
 import { BukuNilaiPage } from './BukuNilai';
 import { EksporRdmPage } from './EksporRdm';
+import {
+  AnnouncementsPage,
+  DashboardAnnouncements,
+  NotificationsPage,
+  PortalPage,
+} from './Portal';
 
 function Icon({ path }: { path: string }) {
   return (
@@ -44,7 +50,6 @@ const ICONS = {
 
 const MODUL = [
   { icon: ICONS.moon, judul: 'Program Ramadhan', isi: "Mode Ramadhan, agenda pesantren kilat, jurnal mutaba'ah dengan verifikasi orang tua, rekap dan sertifikat." },
-  { icon: ICONS.message, judul: 'Portal Orang Tua', isi: 'Kehadiran, nilai, dan pengumuman anak dalam satu akun — kakak-adik beda unit tetap satu.' },
 ];
 
 type Page =
@@ -58,7 +63,10 @@ type Page =
   | 'bank'
   | 'exams'
   | 'grades'
-  | 'rdm';
+  | 'rdm'
+  | 'portal'
+  | 'announcements'
+  | 'notifications';
 
 interface DashboardData {
   institution: { id: string; name: string } | null;
@@ -105,7 +113,10 @@ export default function App() {
 
   useEffect(() => {
     apiFetch<{ user: User }>('/api/auth/me')
-      .then((result) => setUser(result.user))
+      .then((result) => {
+        setUser(result.user);
+        if (result.user.role === 'guardian') setPage('portal');
+      })
       .catch(() => setUser(null))
       .finally(() => setChecking(false));
   }, []);
@@ -153,7 +164,16 @@ export default function App() {
   }
 
   if (!user) {
-    return <LoginPage gelap={gelap} onToggleTheme={() => setGelap((v) => !v)} onLogin={setUser} />;
+    return (
+      <LoginPage
+        gelap={gelap}
+        onToggleTheme={() => setGelap((v) => !v)}
+        onLogin={(loggedIn) => {
+          setUser(loggedIn);
+          if (loggedIn.role === 'guardian') setPage('portal');
+        }}
+      />
+    );
   }
 
   if (user.mustChangePassword) {
@@ -174,6 +194,12 @@ export default function App() {
     'teacher',
   ].includes(user.role);
   const isTreasurer = user.role === 'treasurer';
+  const isGuardian = user.role === 'guardian';
+  const canSeeNotifications = [
+    'system_admin',
+    'madrasah_admin',
+    'principal',
+  ].includes(user.role);
   const menu: Array<{
     icon: string;
     label: string;
@@ -182,6 +208,15 @@ export default function App() {
     segera?: boolean;
   }> = [
     { icon: ICONS.dashboard, label: 'Dashboard', page: 'dashboard', aktif: page === 'dashboard' },
+    ...(isGuardian
+      ? [{ icon: ICONS.message, label: 'Portal Anak', page: 'portal' as Page, aktif: page === 'portal' }]
+      : []),
+    {
+      icon: ICONS.message,
+      label: 'Pengumuman',
+      page: 'announcements' as Page,
+      aktif: page === 'announcements',
+    },
     ...(isStaff
       ? [
           { icon: ICONS.users, label: 'Data Master', page: 'master' as Page, aktif: page === 'master' },
@@ -222,34 +257,44 @@ export default function App() {
     ...(isStaff
       ? [{ icon: ICONS.file, label: 'Ekspor RDM', page: 'rdm' as Page, aktif: page === 'rdm' }]
       : []),
+    ...(canSeeNotifications
+      ? [
+          {
+            icon: ICONS.message,
+            label: 'Notifikasi WhatsApp',
+            page: 'notifications' as Page,
+            aktif: page === 'notifications',
+          },
+        ]
+      : []),
     { icon: ICONS.moon, label: 'Ramadhan', segera: true },
-    { icon: ICONS.message, label: 'Orang Tua', segera: true },
   ];
-  const bottomMenu: Array<{ icon: string; label: string; page: Page }> =
-    user.role === 'student' || user.role === 'guardian'
+  const bottomMenu: Array<{ icon: string; label: string; page: Page }> = isGuardian
+    ? [
+        { icon: ICONS.dashboard, label: 'Dashboard', page: 'dashboard' },
+        { icon: ICONS.message, label: 'Portal', page: 'portal' },
+        { icon: ICONS.clipboard, label: 'Tugas', page: 'assignments' },
+        { icon: ICONS.award, label: 'Nilai', page: 'grades' },
+      ]
+    : user.role === 'student'
       ? [
           { icon: ICONS.dashboard, label: 'Dashboard', page: 'dashboard' },
-          {
-            icon: ICONS.award,
-            label: user.role === 'guardian' ? 'Nilai Anak' : 'Nilai',
-            page: 'grades',
-          },
+          { icon: ICONS.award, label: 'Nilai', page: 'grades' },
           { icon: ICONS.clipboard, label: 'Tugas', page: 'assignments' },
-          { icon: ICONS.book, label: 'Materi', page: 'materials' },
-          { icon: ICONS.check, label: 'Absensi', page: 'attendance' },
+          { icon: ICONS.message, label: 'Info', page: 'announcements' },
         ]
       : isTreasurer
         ? [
             { icon: ICONS.dashboard, label: 'Dashboard', page: 'dashboard' },
+            { icon: ICONS.message, label: 'Info', page: 'announcements' },
             { icon: ICONS.calendar, label: 'Jadwal', page: 'schedule' },
             { icon: ICONS.check, label: 'Absensi', page: 'attendance' },
           ]
         : [
             { icon: ICONS.dashboard, label: 'Dashboard', page: 'dashboard' },
             { icon: ICONS.award, label: 'Nilai', page: 'grades' },
-            { icon: ICONS.file, label: 'RDM', page: 'rdm' },
             { icon: ICONS.clipboard, label: 'Tugas', page: 'assignments' },
-            { icon: ICONS.users, label: 'Data', page: 'master' },
+            { icon: ICONS.message, label: 'Info', page: 'announcements' },
           ];
 
   const stats = dashboard?.stats ?? { students: 0, teachers: 0, classes: 0, subjects: 0 };
@@ -283,7 +328,7 @@ export default function App() {
           ))}
         </nav>
         <div className="side-foot">
-          <p>Gratis · Open Source MIT</p>
+          <p>Gratis untuk madrasah · tidak boleh dijual · Lisensi Madrasah Open</p>
           <p>Data tinggal di server madrasah sendiri.</p>
         </div>
       </aside>
@@ -316,7 +361,13 @@ export default function App() {
                                     : 'Buku Nilai'
                                 : page === 'rdm'
                                   ? 'Ekspor Kompatibel Template RDM'
-                                  : 'CBT — Ujian'}
+                                  : page === 'portal'
+                                    ? 'Portal Orang Tua'
+                                    : page === 'announcements'
+                                      ? 'Pengumuman'
+                                      : page === 'notifications'
+                                        ? 'Notifikasi WhatsApp'
+                                        : 'CBT — Ujian'}
             </strong>
             <span>{dashboard?.institution?.name ?? 'Madrasah Open'}</span>
           </div>
@@ -371,6 +422,16 @@ export default function App() {
             <BukuNilaiPage user={user} units={dashboard?.units ?? []} initialUnitId={unitId} />
           ) : page === 'rdm' ? (
             <EksporRdmPage user={user} units={dashboard?.units ?? []} initialUnitId={unitId} />
+          ) : page === 'portal' ? (
+            <PortalPage user={user} onNavigate={(target) => setPage(target)} />
+          ) : page === 'announcements' ? (
+            <AnnouncementsPage
+              user={user}
+              units={dashboard?.units ?? []}
+              initialUnitId={unitId}
+            />
+          ) : page === 'notifications' ? (
+            <NotificationsPage user={user} />
           ) : (
             <>
               <section className="hero">
@@ -429,9 +490,19 @@ export default function App() {
                     Excel/CSV memakai template. Setelah itu absensi, jurnal, dan
                     modul berikutnya tinggal memakai data yang sama.
                   </p>
-                  <button type="button" className="btn btn-primary" onClick={() => setPage('master')}>
-                    Buka Data Master
-                  </button>
+                  {isStaff ? (
+                    <button type="button" className="btn btn-primary" onClick={() => setPage('master')}>
+                      Buka Data Master
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      onClick={() => setPage(isGuardian ? 'portal' : 'announcements')}
+                    >
+                      {isGuardian ? 'Buka Portal Anak' : 'Lihat Pengumuman'}
+                    </button>
+                  )}
                 </section>
               )}
 
@@ -502,6 +573,8 @@ export default function App() {
                   </small>
                 </article>
               </section>
+
+              <DashboardAnnouncements onOpen={() => setPage('announcements')} />
 
               <section className="panels">
                 <article className="panel">
@@ -594,9 +667,12 @@ export default function App() {
                     dengan data asli. Buku nilai dan ekspor kompatibel
                     template RDM juga sudah berfungsi — bukan integrasi resmi
                     RDM/EMIS, operator tetap mengunggah dan memverifikasi
-                    berkasnya sendiri. Portal orang tua penuh, WhatsApp, dan
-                    Program Ramadhan masih pratinjau — belum dibangun, tidak
-                    pura-pura berfungsi.
+                    berkasnya sendiri. Portal orang tua, pengumuman, dan
+                    notifikasi WhatsApp (antrean + konektor gateway pilihan
+                    madrasah) juga sudah berfungsi; tanpa gateway yang diatur
+                    admin, pesan WhatsApp tetap antre dan dinyatakan apa
+                    adanya. Program Ramadhan masih pratinjau — belum dibangun,
+                    tidak pura-pura berfungsi.
                   </p>
                 </div>
               </section>
@@ -604,7 +680,7 @@ export default function App() {
               <footer className="footer">
                 <p>
                   <Icon path={ICONS.database} /> Self-hosted di server madrasah ·
-                  gratis · open source MIT · dipasang di server madrasah sendiri
+                  gratis untuk madrasah · tidak boleh dijual · Lisensi Madrasah Open
                 </p>
               </footer>
             </>
@@ -730,7 +806,7 @@ function LoginPage({
         <h1>Assalamu'alaikum</h1>
         <p className="auth-subtitle">
           Masuk untuk mengelola madrasah Anda. Data anak tinggal di server
-          madrasah sendiri — gratis dan open source.
+          madrasah sendiri — gratis untuk madrasah, tidak boleh dijual (Lisensi Madrasah Open).
         </p>
         <form onSubmit={submit} className="auth-form">
           <label>
@@ -764,7 +840,7 @@ function LoginPage({
           sandi? Hubungi admin madrasah Anda.
         </p>
       </section>
-      <p className="auth-foot">Gratis · Open Source MIT · Self-hosted</p>
+      <p className="auth-foot">Gratis untuk madrasah · tidak boleh dijual · Lisensi Madrasah Open · Self-hosted</p>
     </div>
   );
 }

@@ -9,6 +9,7 @@ import {
   activeClassesOfStudents,
   assertCanReadTargeted,
   assertStaffUnitVisible,
+  canReadAnnouncement,
   isAdmin,
   isReadOnlyStaff,
   linkedStudentIds,
@@ -351,7 +352,8 @@ export async function deleteFileIfUnreferenced(
        (SELECT count(*) FROM assignments WHERE attachment_file_id = $1) +
        (SELECT count(*) FROM submissions WHERE file_id = $1) +
        (SELECT count(*) FROM questions WHERE image_file_id = $1) +
-       (SELECT count(*) FROM exam_questions WHERE image_file_id = $1)
+       (SELECT count(*) FROM exam_questions WHERE image_file_id = $1) +
+       (SELECT count(*) FROM announcements WHERE attachment_file_id = $1)
      ) AS total`,
     [fileId],
   );
@@ -602,6 +604,31 @@ export async function canReadBankLike(
   return false;
 }
 
+async function canDownloadViaAnnouncement(
+  db: Db,
+  user: CurrentUser,
+  fileId: string,
+): Promise<boolean> {
+  const result = await db.query<{
+    institution_id: string;
+    unit_id: string | null;
+    class_id: string | null;
+    target_roles: string[];
+    publish_at: string;
+    expires_at: string | null;
+    created_by: string | null;
+  }>(
+    `SELECT institution_id, unit_id, class_id, target_roles, publish_at,
+            expires_at, created_by
+     FROM announcements WHERE attachment_file_id = $1`,
+    [fileId],
+  );
+  for (const row of result.rows) {
+    if (await canReadAnnouncement(db, user, row)) return true;
+  }
+  return false;
+}
+
 export async function downloadFile(
   db: Db,
   user: CurrentUser,
@@ -624,6 +651,7 @@ export async function downloadFile(
   if (!allowed) allowed = await canDownloadViaAssignment(db, user, fileId);
   if (!allowed) allowed = await canDownloadViaSubmission(db, user, fileId);
   if (!allowed) allowed = await canDownloadViaQuestion(db, user, fileId);
+  if (!allowed) allowed = await canDownloadViaAnnouncement(db, user, fileId);
   if (!allowed) {
     throw new ApiError(403, 'forbidden', 'Anda tidak berhak mengunduh berkas ini.');
   }
@@ -664,7 +692,7 @@ export async function deleteUploadedFile(
     throw new ApiError(
       409,
       'conflict',
-      'Berkas masih dipakai materi/tugas/soal. Hapus atau ganti di sana dulu.',
+      'Berkas masih dipakai materi/tugas/soal/pengumuman. Hapus atau ganti di sana dulu.',
     );
   }
   return { ok: true };

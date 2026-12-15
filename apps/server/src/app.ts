@@ -183,6 +183,26 @@ import {
 } from './rdm';
 import { requireRole } from './auth';
 import { institutionOrThrow } from './master';
+import {
+  createAnnouncement,
+  createGuardianAccount,
+  deleteAnnouncement,
+  getAnnouncement,
+  listAnnouncements,
+  listGuardians,
+  portalChild,
+  portalChildren,
+  updateAnnouncement,
+} from './portal';
+import {
+  getNotificationPreferences,
+  getNotificationSettings,
+  listOutbox,
+  retryOutbox,
+  testSendNotification,
+  updateNotificationPreferences,
+  updateNotificationSettings,
+} from './notifications';
 
 const MIME_TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -297,6 +317,8 @@ export function createApp(config: Config, deps: AppDeps = {}): http.Server {
     file,
   });
 
+  const notificationSecret = config.notificationSecret;
+
   const requireDb = (): Db => {
     if (!db) {
       throw new ApiError(
@@ -343,7 +365,7 @@ export function createApp(config: Config, deps: AppDeps = {}): http.Server {
           displayName: APP_DISPLAY_NAME,
           version: APP_VERSION,
           description:
-            'LMS gratis dan open source untuk madrasah MI, MTs, dan MA, dipasang di server madrasah sendiri.',
+            'LMS berkode sumber terbuka, gratis untuk madrasah MI, MTs, dan MA dan tidak boleh dijual, dipasang di server madrasah sendiri.',
           database: { status: database },
           auth: 'tersedia',
         });
@@ -371,7 +393,11 @@ export function createApp(config: Config, deps: AppDeps = {}): http.Server {
           pathname.startsWith('/api/exams') ||
           pathname.startsWith('/api/exam-sessions') ||
           pathname.startsWith('/api/grades') ||
-          pathname.startsWith('/api/rdm');
+          pathname.startsWith('/api/rdm') ||
+          pathname.startsWith('/api/announcements') ||
+          pathname.startsWith('/api/portal') ||
+          pathname.startsWith('/api/notifications') ||
+          pathname.startsWith('/api/master/');
         if (!knownApi) {
           throw new ApiError(404, 'not_found', 'Endpoint tidak ditemukan.');
         }
@@ -1120,6 +1146,98 @@ export function createApp(config: Config, deps: AppDeps = {}): http.Server {
           sendJson(res, 200, {
             data: await markRdmExport(database, user, rdmExportMatch[1], body),
           });
+          return;
+        }
+
+        // --- Pengumuman ---
+        if (pathname === '/api/announcements' && method === 'GET') {
+          sendJson(res, 200, await listAnnouncements(database, user, url));
+          return;
+        }
+        if (pathname === '/api/announcements' && method === 'POST') {
+          const body = await readJson<Record<string, unknown>>(req);
+          sendJson(res, 201, { data: await createAnnouncement(database, user, body) });
+          return;
+        }
+        const announcementMatch = pathname.match(/^\/api\/announcements\/([^/]+)$/);
+        if (announcementMatch && method === 'GET') {
+          sendJson(res, 200, { data: await getAnnouncement(database, user, announcementMatch[1]) });
+          return;
+        }
+        if (announcementMatch && method === 'PUT') {
+          const body = await readJson<Record<string, unknown>>(req);
+          sendJson(res, 200, {
+            data: await updateAnnouncement(database, user, announcementMatch[1], body),
+          });
+          return;
+        }
+        if (announcementMatch && method === 'DELETE') {
+          sendJson(res, 200, await deleteAnnouncement(database, user, announcementMatch[1]));
+          return;
+        }
+
+        // --- Portal orang tua ---
+        if (pathname === '/api/portal/children' && method === 'GET') {
+          sendJson(res, 200, await portalChildren(database, user));
+          return;
+        }
+        const portalChildMatch = pathname.match(/^\/api\/portal\/children\/([^/]+)$/);
+        if (portalChildMatch && method === 'GET') {
+          sendJson(res, 200, await portalChild(database, user, portalChildMatch[1]));
+          return;
+        }
+
+        // --- Data & akun orang tua (admin) ---
+        if (pathname === '/api/master/guardians' && method === 'GET') {
+          sendJson(res, 200, await listGuardians(database, user, url));
+          return;
+        }
+        const guardianAccountMatch = pathname.match(
+          /^\/api\/master\/guardians\/([^/]+)\/account$/,
+        );
+        if (guardianAccountMatch && method === 'POST') {
+          const body = await readJson<Record<string, unknown>>(req);
+          sendJson(res, 201, {
+            data: await createGuardianAccount(database, user, guardianAccountMatch[1], body),
+          });
+          return;
+        }
+
+        // --- Notifikasi WhatsApp ---
+        if (pathname === '/api/notifications/settings' && method === 'GET') {
+          sendJson(res, 200, await getNotificationSettings(database, user, notificationSecret));
+          return;
+        }
+        if (pathname === '/api/notifications/settings' && method === 'PUT') {
+          const body = await readJson<Record<string, unknown>>(req);
+          sendJson(res, 200, {
+            data: await updateNotificationSettings(database, user, body, notificationSecret),
+          });
+          return;
+        }
+        if (pathname === '/api/notifications/test-send' && method === 'POST') {
+          const body = await readJson<Record<string, unknown>>(req);
+          sendJson(res, 201, await testSendNotification(database, user, body, notificationSecret));
+          return;
+        }
+        if (pathname === '/api/notifications/outbox' && method === 'GET') {
+          sendJson(res, 200, await listOutbox(database, user, url));
+          return;
+        }
+        const outboxRetryMatch = pathname.match(
+          /^\/api\/notifications\/outbox\/([^/]+)\/retry$/,
+        );
+        if (outboxRetryMatch && method === 'POST') {
+          sendJson(res, 200, { data: await retryOutbox(database, user, outboxRetryMatch[1]) });
+          return;
+        }
+        if (pathname === '/api/notifications/preferences' && method === 'GET') {
+          sendJson(res, 200, await getNotificationPreferences(database, user));
+          return;
+        }
+        if (pathname === '/api/notifications/preferences' && method === 'PUT') {
+          const body = await readJson<Record<string, unknown>>(req);
+          sendJson(res, 200, await updateNotificationPreferences(database, user, body));
           return;
         }
 

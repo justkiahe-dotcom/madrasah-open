@@ -2,7 +2,7 @@ import path from 'node:path';
 
 export const APP_NAME = 'madrasah-open';
 export const APP_DISPLAY_NAME = 'Madrasah Open';
-export const APP_VERSION = '0.5.0';
+export const APP_VERSION = '0.6.0';
 
 export interface Config {
   host: string;
@@ -15,6 +15,15 @@ export interface Config {
   dataDir: string;
   /** Batas ukuran satu berkas unggahan, dalam byte. */
   maxUploadBytes: number;
+  /**
+   * Kunci enkripsi token gateway WhatsApp (env NOTIFICATION_SECRET).
+   * null = belum diatur: penyimpanan token gateway ditolak dengan pesan
+   * jelas, aplikasi tidak mengarang kunci turunan dari rahasia lain.
+   * undefined hanya pada config suntikan tes lama.
+   */
+  notificationSecret?: string | null;
+  /** Jeda worker antrean notifikasi (ms); 0 = worker dimatikan. */
+  notificationWorkerIntervalMs?: number;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
@@ -30,6 +39,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   if (!Number.isFinite(maxUploadMb) || maxUploadMb < 1 || maxUploadMb > 200) {
     throw new Error(`MAX_UPLOAD_MB tidak valid: ${env.MAX_UPLOAD_MB}`);
   }
+  const workerIntervalMs = Number(env.NOTIFICATION_WORKER_INTERVAL_MS ?? 60000);
+  if (!Number.isFinite(workerIntervalMs) || workerIntervalMs < 0 || workerIntervalMs > 3600000) {
+    throw new Error(
+      `NOTIFICATION_WORKER_INTERVAL_MS tidak valid: ${env.NOTIFICATION_WORKER_INTERVAL_MS}`,
+    );
+  }
   return {
     host: env.HOST ?? '0.0.0.0',
     port,
@@ -43,5 +58,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       ? path.resolve(env.DATA_DIR.trim())
       : path.resolve(process.cwd(), 'data'),
     maxUploadBytes: Math.round(maxUploadMb * 1024 * 1024),
+    notificationSecret: env.NOTIFICATION_SECRET?.trim()
+      ? env.NOTIFICATION_SECRET.trim()
+      : null,
+    notificationWorkerIntervalMs: Math.round(workerIntervalMs),
   };
 }

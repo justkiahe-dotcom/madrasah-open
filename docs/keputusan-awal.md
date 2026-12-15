@@ -7,7 +7,7 @@ Dicatat 15 Desember 2026 dari keputusan pemilik proyek.
 | Sasaran | Madrasah MI, MTs, dan MA sekaligus dalam satu sistem |
 | Harga | Gratis untuk madrasah |
 | Pemasangan | Self-hosted — madrasah pasang di server sendiri |
-| Kode | Open source, lisensi MIT |
+| Kode | Kode sumber terbuka; awalnya lisensi MIT, diganti keputusan pemilik 15 Des 2026 menjadi Lisensi Madrasah Open 1.0 mulai v0.6.0 (bebas dipakai/disebar gratis, tidak boleh dijual; jasa pasang/hosting berbayar boleh). Salinan s.d. v0.5.0 tetap MIT |
 | Nama | Madrasah Open (keputusan user 15 Des 2026), repo justkiahe-dotcom/madrasah-open |
 | Nilai utama | Guru input sekali → absensi, jurnal, tugas/CBT, buku nilai → ekspor template RDM → notifikasi WhatsApp orang tua |
 

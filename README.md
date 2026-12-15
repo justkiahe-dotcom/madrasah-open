@@ -2,9 +2,11 @@
 
 [![CI](https://github.com/justkiahe-dotcom/madrasah-open/actions/workflows/ci.yml/badge.svg)](https://github.com/justkiahe-dotcom/madrasah-open/actions/workflows/ci.yml)
 
-LMS **gratis dan open source** untuk madrasah **MI, MTs, dan MA** dalam satu
-sistem, dipasang di **server madrasah sendiri** (self-hosted) sehingga data
-anak tetap di tangan madrasah.
+LMS **berkode sumber terbuka, gratis untuk madrasah MI, MTs, dan MA** dalam
+satu sistem, dipasang di **server madrasah sendiri** (self-hosted) sehingga
+data anak tetap di tangan madrasah. Perangkat lunaknya **tidak boleh
+dijual**; jasa pemasangan, pelatihan, dukungan, dan hosting berbayar
+diperbolehkan (lihat [Lisensi](#lisensi)).
 
 ## Kenapa dibuat
 
@@ -32,11 +34,14 @@ menyimpan kredensial operator EMIS dan tidak melakukan scraping.
 ## Status proyek — jujur apa adanya
 
 Fondasi + **autentikasi, otorisasi, data master, jadwal pelajaran, absensi,
-jurnal mengajar, materi, tugas, bank soal, CBT, buku nilai, dan ekspor
-kompatibel template RDM sudah berfungsi penuh** (API teruji dan halaman web
-materi/tugas/bank soal/CBT termasuk ruang ujian siswa, buku nilai, serta
-wizard ekspor RDM sudah terpasang). Nilai tugas dan CBT kini mengalir ke
-buku nilai sampai berkas ekspor untuk operator.
+jurnal mengajar, materi, tugas, bank soal, CBT, buku nilai, ekspor
+kompatibel template RDM, pengumuman, portal orang tua, dan notifikasi
+WhatsApp sudah berfungsi, termasuk halaman webnya** (materi/tugas/bank
+soal/CBT termasuk ruang ujian siswa, buku nilai, wizard ekspor RDM,
+portal orang tua, pengumuman, dan panel notifikasi WhatsApp). Nilai tugas dan CBT mengalir ke buku nilai
+sampai berkas ekspor untuk operator, dan orang tua menerima kabar
+ketidakhadiran, pengumuman penting, tugas baru, nilai terbit, serta
+keputusan izin lewat WhatsApp bila gateway madrasah diatur.
 
 Sudah ada:
 
@@ -77,8 +82,9 @@ Sudah ada:
   absensi mengantre di perangkat dan terkirim otomatis saat tersambung,
   dengan status jujur belum tersimpan di server. Pengajuan izin/sakit orang
   tua menunggu persetujuan wali kelas/admin lalu menjadi status awal roster.
-  Orang tua dan siswa melihat kehadiran anak/dirinya sendiri. Notifikasi
-  WhatsApp ketidakhadiran **belum** aktif.
+  Orang tua dan siswa melihat kehadiran anak/dirinya sendiri.
+  Ketidakhadiran harian (alpa/sakit/izin) mengantrekan kabar WhatsApp ke
+  orang tua (lihat butir portal orang tua & WhatsApp di bawah).
 - **Jurnal mengajar** dari jadwal hari itu: kartu slot terisi/belum, materi,
   kegiatan, kendala, tindak lanjut, jumlah hadir terisi dari absensi, unik
   per guru+slot+tanggal, terkunci untuk guru setelah 7 hari (admin tetap bisa
@@ -152,6 +158,40 @@ Sudah ada:
   dari madrasah untuk dipetakan dulu; ekspor template Excel di atas adalah
   jalur yang didukung sekarang. Kontrak API lengkap:
   [docs/api-buku-nilai-rdm.md](docs/api-buku-nilai-rdm.md).
+- **Pengumuman, portal orang tua, dan notifikasi WhatsApp**: pengumuman
+  per lembaga/unit/rombel dengan sasaran role, jadwal terbit, masa
+  berakhir, dan lampiran berkas terautorisasi; dibuat admin, kepala
+  madrasah (unitnya), atau wali kelas (rombel perwaliannya). Portal orang
+  tua menampilkan semua anak satu akun lintas unit: kehadiran hari ini dan
+  bulan ini, tugas belum terkumpul beserta tenggat terdekat, nilai terbit
+  terbaru, jadwal hari ini, dan pengumuman relevan; anak orang lain
+  ditolak server. Akun orang tua dibuatkan admin dari data master
+  (nama pengguna bawaan nomor WhatsApp, kata sandi awal acak tampil
+  sekali, wajib diganti) — tidak ada aktivasi mandiri. Notifikasi
+  WhatsApp melewati antrean dengan anti-ganda, coba ulang berjeda
+  (1/5/30 menit, 2 jam, maksimal 5 kali), jam tenang 21.00–05.00 WIB
+  (pesan penting tetap jalan), templat bahasa Indonesia yang bisa diubah
+  admin, sakelar per jenis, dan berhenti berlangganan per jenis oleh
+  orang tua. Pemicunya: ketidakhadiran harian, pengumuman penting, nilai
+  diterbitkan, tugas baru, dan keputusan izin/sakit. Gateway dipilih dan
+  dibayar madrasah sendiri — konektor yang disediakan: **webhook
+  generik, Fonnte, dan WAHA**; tanpa gateway, pesan tetap antre apa
+  adanya dan terlihat di panel admin. Token gateway disimpan terenkripsi
+  (AES-256-GCM, kunci `NOTIFICATION_SECRET` di `.env` server; tanpa kunci
+  itu penyimpanan token ditolak) dan tidak pernah tampil utuh di API.
+  Kontrak API lengkap: [docs/api-portal-whatsapp.md](docs/api-portal-whatsapp.md).
+  Halaman webnya: orang tua masuk langsung ke **Portal Anak** (pemilih anak
+  lintas unit, kehadiran hari ini/bulan ini, tugas belum kumpul, nilai terbit
+  terbaru, jadwal hari ini, pengumuman, ajukan izin/sakit, bantu kumpul tugas
+  anak MI, dan berhenti berlangganan WhatsApp per jenis); **Pengumuman** untuk
+  semua role sesuai sasaran (buat/ubah/hapus admin, kepala unitnya, wali kelas
+  rombelnya; tampil juga di dashboard); **Notifikasi WhatsApp** untuk admin
+  (kepala hanya lihat): pengaturan gateway dengan token tersamar, sakelar per
+  jenis, templat, jam tenang, uji kirim, serta antrean/riwayat/gagal dengan
+  kirim ulang dan statistik — status "gateway belum aktif" dinyatakan apa
+  adanya dan pesan tetap antre. Akun orang tua dikelola admin di Data Master
+  tab "Orang Tua & Akun Portal" (buat/hubungkan/atur ulang, kata sandi awal
+  tampil sekali dengan tombol salin).
 - **Identitas madrasah**: unit MI/MTs/MA menyimpan NSM (12 digit) dan NPSN
   (8 digit) dengan validasi format, tampil dan bisa diubah admin di Data
   Master tab "Unit & NSM/NPSN"; NISN siswa menjadi kunci pencocokan utama
@@ -175,11 +215,10 @@ Sudah ada:
 
 Belum ada (langkah berikutnya, urut):
 
-1. Portal orang tua penuh dan notifikasi WhatsApp.
-2. Program Ramadhan (mode Ramadhan, pesantren kilat, jurnal mutaba'ah).
-3. Impor soal dari Word (.docx).
-4. Update dan backup dari dalam aplikasi.
-5. Pilihan semester selain semester aktif di halaman web (server saat ini
+1. Program Ramadhan (mode Ramadhan, pesantren kilat, jurnal mutaba'ah).
+2. Impor soal dari Word (.docx).
+3. Update dan backup dari dalam aplikasi.
+4. Pilihan semester selain semester aktif di halaman web (server saat ini
    memakai semester aktif tahun ajaran rombel; belum ada endpoint daftar
    semester).
 
@@ -195,6 +234,9 @@ git clone https://github.com/justkiahe-dotcom/madrasah-open.git
 cd madrasah-open
 cp .env.example .env
 # Edit .env: ganti POSTGRES_PASSWORD dengan kata sandi acak yang kuat.
+# Isi juga NOTIFICATION_SECRET (string acak panjang, mis. hasil
+# `openssl rand -hex 32`) bila madrasah akan memakai gateway WhatsApp;
+# tanpa itu token gateway tidak bisa disimpan.
 docker compose up -d --build
 ```
 
@@ -216,6 +258,39 @@ server produksi yang sudah berisi data asli.
 Untuk pemakaian sungguhan, pasang reverse proxy HTTPS di depan aplikasi
 (misalnya Caddy atau Nginx), aktifkan `COOKIE_SECURE=true` di `.env`, dan
 jadwalkan backup volume database.
+
+## Menghubungkan gateway WhatsApp (opsional, biaya madrasah)
+
+Notifikasi WhatsApp bersifat opsional: tanpa gateway, aplikasi tetap jalan dan
+pesan kabar tetap masuk antrean (terlihat di panel admin), hanya belum
+terkirim. Gateway dipilih dan **dibayar madrasah sendiri** — aplikasi ini
+menyediakan konektornya, bukan menanggung biaya pesan/langganan layanan
+pengirim.
+
+1. Operator server mengisi `NOTIFICATION_SECRET` (string acak panjang) di
+   `.env` lalu memulai ulang aplikasi. Tanpa kunci ini token gateway tidak
+   bisa disimpan (token disimpan terenkripsi AES-256-GCM dan tidak pernah
+   tampil utuh di web/API, hanya 4 karakter terakhir).
+2. Admin madrasah membuka menu **Notifikasi WhatsApp**, memilih provider:
+   - **Webhook generik**: isi Base URL tujuan POST JSON dan token bila ada.
+   - **Fonnte**: tempel token dari dashboard Fonnte madrasah (Base URL boleh
+     kosong).
+   - **WAHA**: isi Base URL server WAHA milik madrasah, nama sesi, dan API key
+     bila ada.
+3. Atur sakelar per jenis kabar, templat pesan, dan jam tenang
+   (bawaan 21.00–05.00 WIB; pengumuman penting tetap jalan), simpan, lalu
+   **Uji Kirim** ke nomor admin sendiri dan pantau antrean/riwayatnya.
+4. Buatkan akun portal orang tua di Data Master tab "Orang Tua & Akun Portal"
+   dan pastikan nomor WhatsApp orang tua valid; orang tua bisa berhenti
+   berlangganan per jenis dari portalnya.
+
+**Peringatan jalur tidak resmi:** Fonnte/WAHA/webhook pihak ketiga umumnya
+memakai nomor WhatsApp biasa, bukan WhatsApp Business Platform resmi Meta.
+Nomor seperti itu berisiko dibatasi atau diblokir Meta bila terdeteksi
+spam/broadcast massal. Gunakan nomor khusus madrasah, kirim hanya kabar yang
+relevan untuk orang tua anak itu, hormati berhenti berlangganan, dan
+pertimbangkan jalur resmi Meta untuk volume besar. Biaya serta risiko nomor
+tersebut ditanggung madrasah sebagai pemilik gateway/nomor.
 
 ## Cara jalan untuk pengembangan
 
@@ -260,5 +335,18 @@ Dockerfile
 
 ## Lisensi
 
-MIT — bebas dipakai siapa saja, termasuk untuk keperluan komersial. Lihat
-[LICENSE](LICENSE). Panduan berkontribusi ada di [CONTRIBUTING.md](CONTRIBUTING.md).
+**Lisensi Madrasah Open 1.0** — kode sumber terbuka, gratis untuk
+madrasah: bebas dipakai, disalin, diubah, dan disebarluaskan tanpa biaya,
+tetapi **tidak boleh dijual** (termasuk biaya lisensi/akses/langganan per
+siswa untuk perangkat lunak atau turunannya, dan ganti nama lalu dijual).
+Bayaran untuk **jasa** pemasangan, pelatihan, dukungan, serta
+hosting/operasional **diperbolehkan** selama perangkat lunaknya gratis
+dan penerima menerima hak lisensi yang sama. Atribusi dan teks lisensi
+wajib dipertahankan; tanpa garansi. Lihat [LICENSE](LICENSE).
+
+Catatan jujur: versi sampai dengan 0.5.0 sempat dirilis di bawah lisensi
+MIT, dan salinan versi tersebut yang sudah diterima tetap tunduk pada
+MIT. Lisensi Madrasah Open 1.0 berlaku mulai versi 0.6.0. Dependensi
+pihak ketiga tetap tunduk pada lisensinya masing-masing.
+
+Panduan berkontribusi ada di [CONTRIBUTING.md](CONTRIBUTING.md).

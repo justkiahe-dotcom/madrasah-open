@@ -11,6 +11,8 @@ services:
       COOKIE_SECURE: "${COOKIE_SECURE:-false}"
       DATA_DIR: /data
       MAX_UPLOAD_MB: "${MAX_UPLOAD_MB:-20}"
+      NOTIFICATION_SECRET: "${NOTIFICATION_SECRET:-}"
+      NOTIFICATION_WORKER_INTERVAL_MS: "${NOTIFICATION_WORKER_INTERVAL_MS:-60000}"
       DATABASE_URL: postgres://${POSTGRES_USER:-lms_madrasah}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD wajib diisi di berkas .env}@db:5432/${POSTGRES_DB:-lms_madrasah}
     ports:
       - "${APP_PORT:-3000}:3000"

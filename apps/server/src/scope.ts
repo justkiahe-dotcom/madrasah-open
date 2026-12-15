@@ -353,3 +353,91 @@ export async function assertCanModifyOwned(
       : `Peran Anda tidak diizinkan mengubah ${label.toLowerCase()} ini.`,
   );
 }
+
+/* ---------- Pengumuman ---------- */
+
+export interface AnnouncementScopeRow {
+  institution_id: string;
+  unit_id: string | null;
+  class_id: string | null;
+  target_roles: string[];
+  publish_at: string | Date;
+  expires_at: string | Date | null;
+  created_by: string | null;
+}
+
+/** Rombel perwalian guru (wali kelas / guru kelas MI). */
+export async function homeroomClassIds(
+  db: Db,
+  teacherId: string,
+): Promise<string[]> {
+  const result = await db.query<{ id: string }>(
+    'SELECT id FROM classes WHERE homeroom_teacher_id = $1',
+    [teacherId],
+  );
+  return result.rows.map((row) => row.id);
+}
+
+/**
+ * Boleh membaca pengumuman ini?
+ * - Admin/kepala/waka: semua pengumuman dalam cakupan unitnya, termasuk
+ *   yang terjadwal/kedaluwarsa (tampilan pengelolaan & supervisi).
+ * - Guru penulis: pengumumannya sendiri.
+ * - Guru/siswa/orang tua/bendahara lain: hanya yang sasarannya mencakup
+ *   role-nya, sudah terbit, belum kedaluwarsa, dan unit/rombelnya cocok
+ *   dengan dirinya (guru) atau anaknya (orang tua).
+ */
+export async function canReadAnnouncement(
+  db: Db,
+  user: CurrentUser,
+  row: AnnouncementScopeRow,
+  now: Date = new Date(),
+): Promise<boolean> {
+  if (user.institutionId && user.institutionId !== row.institution_id) {
+    return false;
+  }
+  if (isAdmin(user) || isReadOnlyStaff(user)) {
+    if (!row.unit_id) return true;
+    const visible = await visibleUnitIds(db, user);
+    return visible === null || visible.includes(row.unit_id);
+  }
+  if (row.created_by === user.id) return true;
+  const publishAt = new Date(row.publish_at).getTime();
+  if (publishAt > now.getTime()) return false;
+  if (row.expires_at && new Date(row.expires_at).getTime() <= now.getTime()) {
+    return false;
+  }
+  if (!row.target_roles.includes(user.role)) return false;
+  if (user.role === 'teacher') {
+    if (!row.unit_id) return true;
+    const teacherId = await teacherIdOf(db, user);
+    if (!teacherId) return false;
+    if (row.class_id) {
+      const result = await db.query(
+        `SELECT 1 FROM classes WHERE id = $1 AND homeroom_teacher_id = $2
+         UNION
+         SELECT 1 FROM teaching_assignments WHERE class_id = $1 AND teacher_id = $2
+         UNION
+         SELECT 1 FROM schedule_slots WHERE class_id = $1 AND teacher_id = $2`,
+        [row.class_id, teacherId],
+      );
+      return result.rows.length > 0;
+    }
+    return teacherInUnit(db, teacherId, row.unit_id);
+  }
+  if (user.role === 'student' || user.role === 'guardian') {
+    if (!row.unit_id) return true;
+    const classes = await activeClassesOfStudents(
+      db, await linkedStudentIds(db, user),
+    );
+    return classes.some(
+      (item) =>
+        item.unit_id === row.unit_id &&
+        (!row.class_id || item.class_id === row.class_id),
+    );
+  }
+  if (user.role === 'treasurer') {
+    return !row.unit_id || !user.unitId || user.unitId === row.unit_id;
+  }
+  return false;
+}

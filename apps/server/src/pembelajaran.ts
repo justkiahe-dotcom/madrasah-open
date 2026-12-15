@@ -37,6 +37,7 @@ import {
   teacherTeachesClassSubject,
   unitOrThrow,
 } from './scope';
+import { notifyAssignment, safeNotify } from './notifications';
 
 /*
  * Materi dan tugas.
@@ -878,6 +879,20 @@ export async function createAssignment(
     }
     throw error;
   }
+  if (payload.status === 'published') {
+    for (let index = 0; index < created.length; index += 1) {
+      const klass = classes[index];
+      await safeNotify('tugas baru', () => notifyAssignment(db, {
+        institutionId,
+        assignmentId: String(created[index].id),
+        classId: klass.id,
+        className: klass.name,
+        subjectName: subject.name,
+        title: payload.title,
+        dueAt: payload.dueAt,
+      }));
+    }
+  }
   return classIds.length === 1 ? created[0] : { data: created };
 }
 
@@ -935,6 +950,17 @@ export async function updateAssignment(
   }
   const updated = normalizeAssignment(await assignmentOrThrow(db, id));
   await audit(db, user, 'update', 'assignment', id, normalizeAssignment(existing), updated, existing.unitId);
+  if (existing.status !== 'published' && payload.status === 'published') {
+    await safeNotify('tugas baru', () => notifyAssignment(db, {
+      institutionId: String(existing.institutionId),
+      assignmentId: id,
+      classId: existing.classId,
+      className: String(existing.className ?? ''),
+      subjectName: subject.name,
+      title: payload.title,
+      dueAt: payload.dueAt,
+    }));
+  }
   return updated;
 }
 

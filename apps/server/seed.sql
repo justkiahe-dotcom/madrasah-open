@@ -370,3 +370,33 @@ WHERE NOT EXISTS (
            AND semester_id = '31000000-0000-4000-8000-000000000001'
            AND subject_id = '50000000-0000-4000-8000-000000000007')
 );
+
+-- Pengumuman contoh (fiktif) Madrasah Contoh: satu untuk seluruh lembaga,
+-- satu penting untuk orang tua+siswa MTs, satu wali kelas untuk rombel MI.
+-- Sengaja tidak ada yang publish_at-nya baru-baru ini + penting untuk
+-- orang tua seluruh lembaga, agar worker WhatsApp tidak mengirim apa pun
+-- dari data contoh. Pengumuman penting MTs di bawah publish_at-nya jauh
+-- di masa lalu (di luar jendela sapu 7 hari worker).
+INSERT INTO announcements
+    (id, institution_id, unit_id, class_id, target_roles, title, body,
+     important, publish_at, expires_at, created_by) VALUES
+    ('a1000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000001',
+     NULL, NULL, ARRAY['guardian', 'student', 'teacher'],
+     'Selamat Datang di Madrasah Open (Contoh)',
+     'Ini pengumuman contoh fiktif untuk seluruh lembaga. Pengumuman asli dibuat admin, kepala madrasah, atau wali kelas dari menu Pengumuman.',
+     FALSE, '2026-07-13T07:00:00+07:00', NULL,
+     '40000000-0000-4000-8000-000000000001'),
+    ('a1000000-0000-4000-8000-000000000002', '10000000-0000-4000-8000-000000000001',
+     '20000000-0000-4000-8000-000000000002', NULL, ARRAY['guardian', 'student'],
+     'Jadwal Penilaian Tengah Semester MTs (Contoh)',
+     'Pengumuman contoh fiktif: PTS MTs dilaksanakan sesuai jadwal yang dibagikan wali kelas. Mohon orang tua membantu ananda menyiapkan diri.',
+     TRUE, '2026-07-13T07:00:00+07:00', NULL,
+     '40000000-0000-4000-8000-000000000001'),
+    ('a1000000-0000-4000-8000-000000000003', '10000000-0000-4000-8000-000000000001',
+     '20000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-000000000001',
+     ARRAY['guardian'],
+     'Pengingat Buku Penghubung Rombel 1A (Contoh)',
+     'Pengumuman contoh fiktif dari wali kelas: mohon buku penghubung ananda dibawa setiap hari Senin.',
+     FALSE, '2026-07-13T07:00:00+07:00', NULL,
+     '40000000-0000-4000-8000-000000000001')
+ON CONFLICT (id) DO NOTHING;

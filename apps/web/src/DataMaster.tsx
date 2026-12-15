@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { GuardiansSection } from './Portal';
 import {
   ApiClientError,
   apiFetch,
@@ -8,12 +9,13 @@ import {
   type User,
 } from './api';
 
-type Tab = 'students' | 'teachers' | 'classes' | 'subjects' | 'units';
+type Tab = 'students' | 'teachers' | 'guardians' | 'classes' | 'subjects' | 'units';
 type Row = Record<string, unknown>;
 
 const TAB_LABELS: Record<Tab, string> = {
   students: 'Siswa',
   teachers: 'Guru',
+  guardians: 'Orang Tua & Akun Portal',
   classes: 'Rombel',
   subjects: 'Mata Pelajaran',
   units: 'Unit & NSM/NPSN',
@@ -91,14 +93,16 @@ export default function DataMaster({
   const isAdmin = ['system_admin', 'madrasah_admin'].includes(user.role);
   const canWrite =
     tab !== 'units' &&
+    tab !== 'guardians' &&
     (isAdmin ||
       (user.role === 'vice_curriculum' && (tab === 'classes' || tab === 'subjects')));
   const canExport =
     tab !== 'units' &&
+    tab !== 'guardians' &&
     [...['system_admin', 'madrasah_admin'], 'principal', 'vice_curriculum'].includes(user.role);
 
   const load = useCallback(async () => {
-    if (tab === 'units') {
+    if (tab === 'units' || tab === 'guardians') {
       setLoading(false);
       return;
     }
@@ -168,6 +172,7 @@ export default function DataMaster({
           { key: 'academicYearName', label: 'Tahun Ajaran' },
         ];
       case 'units':
+      case 'guardians':
         return [];
       case 'subjects':
         return [
@@ -232,7 +237,13 @@ export default function DataMaster({
       </div>
 
       <div className="master-tabs" role="tablist" aria-label="Jenis data master">
-        {(Object.keys(TAB_LABELS) as Tab[]).map((item) => (
+        {(Object.keys(TAB_LABELS) as Tab[])
+          .filter(
+            (item) =>
+              item !== 'guardians' ||
+              ['system_admin', 'madrasah_admin', 'principal', 'vice_curriculum'].includes(user.role),
+          )
+          .map((item) => (
           <button
             key={item}
             type="button"
@@ -246,12 +257,14 @@ export default function DataMaster({
             }}
           >
             {TAB_LABELS[item]}
-          </button>
-        ))}
+            </button>
+          ))}
       </div>
 
       {tab === 'units' ? (
         <UnitsSection isAdmin={isAdmin} fallbackUnits={units} />
+      ) : tab === 'guardians' ? (
+        <GuardiansSection user={user} units={units} />
       ) : (
         <>
       <div className="master-filters">
@@ -376,7 +389,7 @@ export default function DataMaster({
         </>
       )}
 
-      {(creating || editing) && tab !== 'units' && (
+      {(creating || editing) && tab !== 'units' && tab !== 'guardians' && (
         <MasterDialog
           tab={tab}
           row={editing}

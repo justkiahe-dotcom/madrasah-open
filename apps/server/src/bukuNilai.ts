@@ -16,6 +16,7 @@ import {
   type ClassRow,
   type SubjectRow,
 } from './scope';
+import { notifyGradePublished, safeNotify } from './notifications';
 
 /*
  * Buku nilai per rombel + mata pelajaran + semester.
@@ -1131,6 +1132,18 @@ export async function publishGrades(
     { publishedAt: settings.publishedAt },
     { published: true, students: gb.students.length,
       belowKktp: gb.students.filter((s) => s.belowKktp).length });
+  // Kabar WhatsApp ke orang tua rombel ini. Setiap penerbitan eksplisit
+  // adalah peristiwa baru (publishEventId = waktu terbit di pengaturan);
+  // dedupe_key mencegah ganda untuk peristiwa yang sama.
+  const publishedSettings = await loadSettings(db, scope);
+  await safeNotify('nilai diterbitkan', () => notifyGradePublished(db, {
+    institutionId: scope.institutionId,
+    classId: scope.classRow.id,
+    subjectId: scope.subject.id,
+    subjectName: scope.subject.name,
+    semesterId: scope.semesterId,
+    publishEventId: String(publishedSettings.publishedAt ?? settings.id ?? 'terbit'),
+  }));
   return gradebookView(await computeGradebook(db, scope));
 }
 
