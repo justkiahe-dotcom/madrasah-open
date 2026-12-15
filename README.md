@@ -1,5 +1,7 @@
 # Madrasah Open
 
+[![CI](https://github.com/justkiahe-dotcom/madrasah-open/actions/workflows/ci.yml/badge.svg)](https://github.com/justkiahe-dotcom/madrasah-open/actions/workflows/ci.yml)
+
 LMS **gratis dan open source** untuk madrasah **MI, MTs, dan MA** dalam satu
 sistem, dipasang di **server madrasah sendiri** (self-hosted) sehingga data
 anak tetap di tangan madrasah.
