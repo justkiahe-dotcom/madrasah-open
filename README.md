@@ -338,7 +338,7 @@ diminta secara eksplisit:
 docker compose exec -e ALLOW_DEMO_SEED=true app npm run db:seed --workspace=@madrasah-open/server
 ```
 
-Admin dapat mengelola akun lewat API `/api/master/accounts`: membuat akun
+Admin dapat mengelola akun di Data Master tab **Akun Pengguna** (API `/api/master/accounts`): membuat akun
 guru/siswa/orang tua/staf, menautkannya ke data guru/siswa/orang tua,
 mengubah peran/unit, menonaktifkan akun, mereset kata sandi, dan mencabut
 semua sesi. Kata sandi sementara yang dibuat server hanya tampil sekali pada

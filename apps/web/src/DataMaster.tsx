@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { GuardiansSection } from './Portal';
+import { AccountsSection } from './Accounts';
 import {
   ApiClientError,
   apiFetch,
@@ -9,13 +10,14 @@ import {
   type User,
 } from './api';
 
-type Tab = 'students' | 'teachers' | 'guardians' | 'classes' | 'subjects' | 'units';
+type Tab = 'students' | 'teachers' | 'guardians' | 'accounts' | 'classes' | 'subjects' | 'units';
 type Row = Record<string, unknown>;
 
 const TAB_LABELS: Record<Tab, string> = {
   students: 'Siswa',
   teachers: 'Guru',
   guardians: 'Orang Tua & Akun Portal',
+  accounts: 'Akun Pengguna',
   classes: 'Rombel',
   subjects: 'Mata Pelajaran',
   units: 'Unit & NSM/NPSN',
@@ -93,16 +95,16 @@ export default function DataMaster({
   const isAdmin = ['system_admin', 'madrasah_admin'].includes(user.role);
   const canWrite =
     tab !== 'units' &&
-    tab !== 'guardians' &&
+    tab !== 'guardians' && tab !== 'accounts' &&
     (isAdmin ||
       (user.role === 'vice_curriculum' && (tab === 'classes' || tab === 'subjects')));
   const canExport =
     tab !== 'units' &&
-    tab !== 'guardians' &&
+    tab !== 'guardians' && tab !== 'accounts' &&
     [...['system_admin', 'madrasah_admin'], 'principal', 'vice_curriculum'].includes(user.role);
 
   const load = useCallback(async () => {
-    if (tab === 'units' || tab === 'guardians') {
+    if (tab === 'units' || tab === 'guardians' || tab === 'accounts') {
       setLoading(false);
       return;
     }
@@ -173,6 +175,7 @@ export default function DataMaster({
         ];
       case 'units':
       case 'guardians':
+      case 'accounts':
         return [];
       case 'subjects':
         return [
@@ -240,8 +243,9 @@ export default function DataMaster({
         {(Object.keys(TAB_LABELS) as Tab[])
           .filter(
             (item) =>
-              item !== 'guardians' ||
-              ['system_admin', 'madrasah_admin', 'principal', 'vice_curriculum'].includes(user.role),
+              (item !== 'guardians' ||
+                ['system_admin', 'madrasah_admin', 'principal', 'vice_curriculum'].includes(user.role)) &&
+              (item !== 'accounts' || isAdmin),
           )
           .map((item) => (
           <button
@@ -265,6 +269,8 @@ export default function DataMaster({
         <UnitsSection isAdmin={isAdmin} fallbackUnits={units} />
       ) : tab === 'guardians' ? (
         <GuardiansSection user={user} units={units} />
+      ) : tab === 'accounts' ? (
+        <AccountsSection user={user} units={units} />
       ) : (
         <>
       <div className="master-filters">
