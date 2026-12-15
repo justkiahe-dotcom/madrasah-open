@@ -17,6 +17,9 @@ const MAX_ENTRY_UNCOMPRESSED = 50 * 1024 * 1024;
 export const MAX_DOCX_BYTES = 20 * 1024 * 1024;
 const MAX_QUESTIONS = 500;
 const MAX_IMAGES = 200;
+const MAX_XML_NODES = 200000;
+const MAX_XML_DEPTH = 100;
+const MAX_XML_ATTRS = 100;
 
 /* ================= ZIP ================= */
 
@@ -206,6 +209,7 @@ function decodeEntities(value: string): string {
 export function parseXml(source: string): XmlNode {
   const root: XmlNode = { tag: '#root', local: '#root', attrs: {}, children: [], text: '' };
   const stack: XmlNode[] = [root];
+  let nodeCount = 0;
   let index = 0;
   while (index < source.length) {
     const lt = source.indexOf('<', index);
@@ -253,11 +257,20 @@ export function parseXml(source: string): XmlNode {
     const spaceAt = inside.search(/\s/);
     const tag = (spaceAt === -1 ? inside : inside.slice(0, spaceAt)).trim();
     if (!tag) continue;
+    nodeCount += 1;
+    if (nodeCount > MAX_XML_NODES || stack.length > MAX_XML_DEPTH) {
+      throw invalidDocx('Dokumen Word terlalu kompleks. Pecah dokumennya.');
+    }
     const attrs: Record<string, string> = {};
     const attrSource = spaceAt === -1 ? '' : inside.slice(spaceAt);
     const attrPattern = /([\w:.-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
     let attrMatch: RegExpExecArray | null;
+    let attrCount = 0;
     while ((attrMatch = attrPattern.exec(attrSource)) !== null) {
+      attrCount += 1;
+      if (attrCount > MAX_XML_ATTRS) {
+        throw invalidDocx('Dokumen Word terlalu kompleks. Pecah dokumennya.');
+      }
       attrs[attrMatch[1]] = decodeEntities(attrMatch[2] ?? attrMatch[3] ?? '');
     }
     const node: XmlNode = {

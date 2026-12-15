@@ -8,7 +8,8 @@ import { PGlite } from '@electric-sql/pglite';
 
 const require = createRequire(import.meta.url);
 const { isSecureRequest, verifyPassword } = require('../dist/auth');
-const { toCsv } = require('../dist/csv');
+const { parseCsv, toCsv } = require('../dist/csv');
+const { parseMultipart } = require('../dist/files');
 const { clientIp } = require('../dist/http');
 const { createStudent, updateUnit } = require('../dist/master');
 const { isPathInside } = require('../dist/paths');
@@ -74,6 +75,19 @@ test('CSV menetralkan formula injection', () => {
   assert.match(csv, /'=HYPERLINK/);
   assert.match(csv, /'\+SUM/);
   assert.match(csv, /Biasa/);
+});
+
+test('batas kompleksitas multipart dan CSV ditegakkan', () => {
+  const boundary = 'batas-uji';
+  const parts = Array.from({ length: 51 }, (_, i) =>
+    `--${boundary}\r\nContent-Disposition: form-data; name="f${i}"\r\n\r\nx\r\n`,
+  ).join('') + `--${boundary}--\r\n`;
+  assert.throws(
+    () => parseMultipart(Buffer.from(parts), `multipart/form-data; boundary=${boundary}`),
+    /terlalu banyak bagian/,
+  );
+  assert.throws(() => parseCsv('a,'.repeat(201)), /terlalu besar atau terlalu kompleks/);
+  assert.throws(() => parseCsv('x'.repeat(20001)), /terlalu besar atau terlalu kompleks/);
 });
 
 test('setup pertama membuat admin produksi dan tidak bisa diulang', async () => {
