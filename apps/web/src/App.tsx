@@ -5,6 +5,8 @@ import { AttendancePage, JournalPage, SchedulePage } from './Akademik';
 import { AssignmentsPage, MaterialsPage } from './Pembelajaran';
 import { BankSoalPage } from './BankSoal';
 import { ExamsPage } from './Cbt';
+import { BukuNilaiPage } from './BukuNilai';
+import { EksporRdmPage } from './EksporRdm';
 
 function Icon({ path }: { path: string }) {
   return (
@@ -41,8 +43,6 @@ const ICONS = {
 };
 
 const MODUL = [
-  { icon: ICONS.award, judul: 'Buku Nilai', isi: 'Komponen fleksibel, KKTP per mapel, penanda siswa di bawah KKTP untuk remedial.' },
-  { icon: ICONS.file, judul: 'Ekspor RDM', isi: 'Nilai akhir keluar mengikuti template Rapor Digital Madrasah, siap diunggah operator.' },
   { icon: ICONS.moon, judul: 'Program Ramadhan', isi: "Mode Ramadhan, agenda pesantren kilat, jurnal mutaba'ah dengan verifikasi orang tua, rekap dan sertifikat." },
   { icon: ICONS.message, judul: 'Portal Orang Tua', isi: 'Kehadiran, nilai, dan pengumuman anak dalam satu akun — kakak-adik beda unit tetap satu.' },
 ];
@@ -56,7 +56,9 @@ type Page =
   | 'materials'
   | 'assignments'
   | 'bank'
-  | 'exams';
+  | 'exams'
+  | 'grades'
+  | 'rdm';
 
 interface DashboardData {
   institution: { id: string; name: string } | null;
@@ -202,8 +204,24 @@ export default function App() {
     ...(!isTreasurer
       ? [{ icon: ICONS.award, label: 'CBT', page: 'exams' as Page, aktif: page === 'exams' }]
       : []),
-    { icon: ICONS.award, label: 'Buku Nilai', segera: true },
-    { icon: ICONS.file, label: 'Ekspor RDM', segera: true },
+    ...(!isTreasurer
+      ? [
+          {
+            icon: ICONS.award,
+            label:
+              user.role === 'guardian'
+                ? 'Nilai Anak'
+                : user.role === 'student'
+                  ? 'Nilai Saya'
+                  : 'Buku Nilai',
+            page: 'grades' as Page,
+            aktif: page === 'grades',
+          },
+        ]
+      : []),
+    ...(isStaff
+      ? [{ icon: ICONS.file, label: 'Ekspor RDM', page: 'rdm' as Page, aktif: page === 'rdm' }]
+      : []),
     { icon: ICONS.moon, label: 'Ramadhan', segera: true },
     { icon: ICONS.message, label: 'Orang Tua', segera: true },
   ];
@@ -211,9 +229,13 @@ export default function App() {
     user.role === 'student' || user.role === 'guardian'
       ? [
           { icon: ICONS.dashboard, label: 'Dashboard', page: 'dashboard' },
-          { icon: ICONS.book, label: 'Materi', page: 'materials' },
+          {
+            icon: ICONS.award,
+            label: user.role === 'guardian' ? 'Nilai Anak' : 'Nilai',
+            page: 'grades',
+          },
           { icon: ICONS.clipboard, label: 'Tugas', page: 'assignments' },
-          { icon: ICONS.award, label: 'CBT', page: 'exams' },
+          { icon: ICONS.book, label: 'Materi', page: 'materials' },
           { icon: ICONS.check, label: 'Absensi', page: 'attendance' },
         ]
       : isTreasurer
@@ -224,9 +246,9 @@ export default function App() {
           ]
         : [
             { icon: ICONS.dashboard, label: 'Dashboard', page: 'dashboard' },
+            { icon: ICONS.award, label: 'Nilai', page: 'grades' },
+            { icon: ICONS.file, label: 'RDM', page: 'rdm' },
             { icon: ICONS.clipboard, label: 'Tugas', page: 'assignments' },
-            { icon: ICONS.award, label: 'CBT', page: 'exams' },
-            { icon: ICONS.check, label: 'Absensi', page: 'attendance' },
             { icon: ICONS.users, label: 'Data', page: 'master' },
           ];
 
@@ -286,7 +308,15 @@ export default function App() {
                             ? 'Tugas'
                             : page === 'bank'
                               ? 'Bank Soal'
-                              : 'CBT — Ujian'}
+                              : page === 'grades'
+                                ? user.role === 'guardian'
+                                  ? 'Nilai Anak'
+                                  : user.role === 'student'
+                                    ? 'Nilai Saya'
+                                    : 'Buku Nilai'
+                                : page === 'rdm'
+                                  ? 'Ekspor Kompatibel Template RDM'
+                                  : 'CBT — Ujian'}
             </strong>
             <span>{dashboard?.institution?.name ?? 'LMS Madrasah'}</span>
           </div>
@@ -337,6 +367,10 @@ export default function App() {
             <BankSoalPage user={user} units={dashboard?.units ?? []} initialUnitId={unitId} />
           ) : page === 'exams' ? (
             <ExamsPage user={user} units={dashboard?.units ?? []} initialUnitId={unitId} />
+          ) : page === 'grades' ? (
+            <BukuNilaiPage user={user} units={dashboard?.units ?? []} initialUnitId={unitId} />
+          ) : page === 'rdm' ? (
+            <EksporRdmPage user={user} units={dashboard?.units ?? []} initialUnitId={unitId} />
           ) : (
             <>
               <section className="hero">
@@ -501,17 +535,33 @@ export default function App() {
                 <article className="panel">
                   <header>
                     <h2>Alur nilai sampai RDM</h2>
-                    <span className="demo-chip">sebagian berjalan</span>
+                    <span className="demo-chip">berjalan</span>
                   </header>
                   <ol className="flow">
                     <li><span>1</span><div><strong>Impor data master</strong><small>Excel dari data EMIS operator</small></div></li>
                     <li><span>2</span><div><strong>Absensi, jurnal, materi, tugas, CBT</strong><small>sudah berjalan dari jadwal dan rombel yang sama</small></div></li>
-                    <li><span>3</span><div><strong>Buku nilai</strong><small>pratinjau — komponen fleksibel + KKTP</small></div></li>
-                    <li><span>4</span><div><strong>Ekspor template RDM</strong><small>pratinjau — siap diunggah operator</small></div></li>
+                    <li><span>3</span><div><strong>Buku nilai</strong><small>komponen fleksibel + KKTP, remedial, deskripsi, terbit ke siswa/orang tua</small></div></li>
+                    <li><span>4</span><div><strong>Ekspor kompatibel template RDM</strong><small>template dari RDM madrasah dipetakan, dipratinjau, lalu diunggah operator</small></div></li>
                   </ol>
                   <p className="panel-note">
                     PAI dirinci: Al-Qur'an Hadis, Akidah Akhlak, Fikih, SKI, Bahasa Arab.
                   </p>
+                  {!isTreasurer && (
+                    <div className="grade-actions">
+                      <button type="button" className="btn btn-primary" onClick={() => setPage('grades')}>
+                        {user.role === 'guardian'
+                          ? 'Lihat Nilai Anak'
+                          : user.role === 'student'
+                            ? 'Lihat Nilai Saya'
+                            : 'Buka Buku Nilai'}
+                      </button>
+                      {isStaff && (
+                        <button type="button" className="btn btn-ghost" onClick={() => setPage('rdm')}>
+                          Ekspor RDM
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </article>
               </section>
 
@@ -541,9 +591,12 @@ export default function App() {
                     offline), jurnal mengajar, materi, tugas dengan penilaian,
                     bank soal (termasuk teks Arab dan impor Excel/CSV), dan CBT
                     dengan token, autosave, dan analisis butir sudah berfungsi
-                    dengan data asli. Buku nilai, ekspor RDM, portal orang tua
-                    penuh, WhatsApp, dan Program Ramadhan masih pratinjau —
-                    belum dibangun, tidak pura-pura berfungsi.
+                    dengan data asli. Buku nilai dan ekspor kompatibel
+                    template RDM juga sudah berfungsi — bukan integrasi resmi
+                    RDM/EMIS, operator tetap mengunggah dan memverifikasi
+                    berkasnya sendiri. Portal orang tua penuh, WhatsApp, dan
+                    Program Ramadhan masih pratinjau — belum dibangun, tidak
+                    pura-pura berfungsi.
                   </p>
                 </div>
               </section>

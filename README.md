@@ -33,10 +33,11 @@ menyimpan kredensial operator EMIS dan tidak melakukan scraping.
 ## Status proyek — jujur apa adanya
 
 Fondasi + **autentikasi, otorisasi, data master, jadwal pelajaran, absensi,
-jurnal mengajar, materi, tugas, bank soal, dan CBT sudah berfungsi di server
-dan di halaman web** (API teruji; halaman web materi/tugas/bank soal/CBT
-termasuk ruang ujian siswa sudah terpasang). Buku nilai dan ekspor RDM belum
-ada, jadi nilai belum mengalir sampai rapor.
+jurnal mengajar, materi, tugas, bank soal, CBT, buku nilai, dan ekspor
+kompatibel template RDM sudah berfungsi penuh** (API teruji dan halaman web
+materi/tugas/bank soal/CBT termasuk ruang ujian siswa, buku nilai, serta
+wizard ekspor RDM sudah terpasang). Nilai tugas dan CBT kini mengalir ke
+buku nilai sampai berkas ekspor untuk operator.
 
 Sudah ada:
 
@@ -112,6 +113,50 @@ Sudah ada:
   objektif (PG kompleks dan menjodohkan berskor parsial), essay dinilai
   guru, kebijakan tampil hasil, analisis butir persen benar, rekap + ekspor
   Excel/CSV, reset sesi, dan catatan keluar tab untuk guru.
+- **Buku nilai** (halaman web per peran: guru/admin mengisi grid
+  siswa×komponen yang lega di PC dan kartu per siswa di HP, kepala/waka
+  read-only, wali kelas melihat leger rombelnya, siswa/orang tua hanya nilai
+  terbit, bendahara tidak melihat menu ini) per rombel+mapel+semester: komponen fleksibel berbobot
+  (formatif, sumatif per TP Kurikulum Merdeka dengan label TP dan KKTP per
+  komponen, SAS, tugas, PTS/PAS, praktik, proyek), nilai dinormalisasi ke
+  skala 100, KKTP per mapel dengan daftar siswa di bawah KKTP, pembulatan
+  dan kebijakan nilai kosong bisa diatur, nilai tugas/CBT ditarik menjadi
+  komponen tanpa dobel (ubahan manual guru tidak tertimpa sinkronisasi),
+  impor nilai Excel/CSV dengan pratinjau baris gagal, remedial
+  (hasil akhir paling tinggi KKTP, tidak menurunkan nilai), deskripsi
+  capaian dengan templat kalimat bantu, terbit/cabut terbit sebagai
+  snapshot yang dilihat siswa/orang tua (draf tidak bocor), kunci buku
+  nilai oleh admin dengan alasan, log audit setiap perubahan nilai, leger
+  rombel semua mapel, dan rekap per siswa.
+- **Ekspor kompatibel template RDM** (wizard web 5 langkah: pilih
+  rombel/mapel → unggah/pilih template atau unduh contoh fiktif berlabel
+  bukan resmi → pilih sheet/baris header → petakan kolom → pratinjau 5 baris
+  + laporan kecocokan dua arah + peringatan batasan format sebelum unduh;
+  antrean ekspor belum/sudah diunggah dengan tandai selesai, catatan, dan
+  unduh ulang): template Excel RDM berubah per
+  semester dan datang dari operator, jadi aplikasi tidak mengarang format
+  resmi — operator/guru mengunggah template dari instalasi RDM madrasah
+  sendiri, memetakan kolomnya ke field buku nilai (NISN, nilai per
+  komponen TP, KKTP, SAS, nilai akhir, predikat, deskripsi), pemetaan
+  tersimpan per unit+semester+mapel, pratinjau dengan laporan kecocokan
+  siswa, lalu ekspor mengisi baris template yang cocok. Setiap ekspor
+  tercatat di antrean ekspor (belum/sudah diunggah) agar alur guru →
+  operator jelas; operator mengunggah dan memverifikasi berkasnya sendiri
+  ke RDM. Tidak ada API resmi RDM/EMIS dan aplikasi ini tidak menulis
+  database RDM atau mengotomasi login. Batasan jujur: ekspor
+  mempertahankan sheet, urutan baris/kolom, dan isi sel template, tetapi
+  gaya/format asli (warna, lebar kolom, sel gabungan, rumus, validasi)
+  tidak dipertahankan library Excel — periksa berkas hasil ekspor sebelum
+  diunggah. Ekspor bawaan per mapel juga ada dan dinyatakan jelas **bukan
+  format resmi RDM**. Bridge tulis langsung ke database RDM **belum**
+  dibangun: itu fase terpisah yang menunggu contoh database RDM staging
+  dari madrasah untuk dipetakan dulu; ekspor template Excel di atas adalah
+  jalur yang didukung sekarang. Kontrak API lengkap:
+  [docs/api-buku-nilai-rdm.md](docs/api-buku-nilai-rdm.md).
+- **Identitas madrasah**: unit MI/MTs/MA menyimpan NSM (12 digit) dan NPSN
+  (8 digit) dengan validasi format, tampil dan bisa diubah admin di Data
+  Master tab "Unit & NSM/NPSN"; NISN siswa menjadi kunci pencocokan utama
+  pemetaan RDM.
 - **Unggahan berkas** multipart dengan batas ukuran (`MAX_UPLOAD_MB`, bawaan
   20 MB), validasi tipe + isi berkas, disimpan bernama acak di `DATA_DIR`
   (volume `/data` di Docker) dan hanya bisa diunduh lewat endpoint
@@ -131,11 +176,13 @@ Sudah ada:
 
 Belum ada (langkah berikutnya, urut):
 
-1. Buku nilai dan ekspor template RDM.
-2. Portal orang tua penuh dan notifikasi WhatsApp.
-3. Program Ramadhan (mode Ramadhan, pesantren kilat, jurnal mutaba'ah).
-4. Impor soal dari Word (.docx).
-5. Update dan backup dari dalam aplikasi.
+1. Portal orang tua penuh dan notifikasi WhatsApp.
+2. Program Ramadhan (mode Ramadhan, pesantren kilat, jurnal mutaba'ah).
+3. Impor soal dari Word (.docx).
+4. Update dan backup dari dalam aplikasi.
+5. Pilihan semester selain semester aktif di halaman web (server saat ini
+   memakai semester aktif tahun ajaran rombel; belum ada endpoint daftar
+   semester).
 
 Modul yang belum dibangun ditandai **pratinjau/segera** di tampilan — bukan
 fitur yang sudah berfungsi.

@@ -138,6 +138,49 @@ import {
   validateUpload,
   type UploadedPart,
 } from './files';
+import {
+  createComponent,
+  deleteComponent,
+  exportGradebookDefault,
+  generateDescriptions,
+  getGradebook,
+  getLeger,
+  getMyGrades,
+  getSettings,
+  getStudentRecap,
+  gradeImportTemplate,
+  importEntriesConfirm,
+  importEntriesPreview,
+  listComponents,
+  listGradeAudit,
+  listSyncSources,
+  lockGrades,
+  publishGrades,
+  saveDescriptionsBulk,
+  saveEntriesBulk,
+  saveRemedialBulk,
+  syncComponent,
+  unlockGrades,
+  unpublishGrades,
+  updateComponent,
+  updateSettings,
+} from './bukuNilai';
+import {
+  deleteRdmTemplate,
+  downloadRdmExport,
+  exampleRdmTemplate,
+  exportRdmDefault,
+  exportRdmTemplate,
+  getRdmMapping,
+  getRdmTemplate,
+  listRdmExports,
+  listRdmTemplates,
+  markRdmExport,
+  previewRdmExport,
+  saveRdmMapping,
+  updateRdmTemplate,
+  uploadRdmTemplate,
+} from './rdm';
 import { requireRole } from './auth';
 import { institutionOrThrow } from './master';
 
@@ -326,7 +369,9 @@ export function createApp(config: Config, deps: AppDeps = {}): http.Server {
           pathname.startsWith('/api/question-banks') ||
           pathname.startsWith('/api/questions') ||
           pathname.startsWith('/api/exams') ||
-          pathname.startsWith('/api/exam-sessions');
+          pathname.startsWith('/api/exam-sessions') ||
+          pathname.startsWith('/api/grades') ||
+          pathname.startsWith('/api/rdm');
         if (!knownApi) {
           throw new ApiError(404, 'not_found', 'Endpoint tidak ditemukan.');
         }
@@ -870,6 +915,211 @@ export function createApp(config: Config, deps: AppDeps = {}): http.Server {
         const sessionMatch = pathname.match(/^\/api\/exam-sessions\/([^/]+)$/);
         if (sessionMatch && method === 'DELETE') {
           sendJson(res, 200, await resetExamSession(database, user, sessionMatch[1]));
+          return;
+        }
+
+
+        // --- Buku nilai ---
+        if (pathname === '/api/grades/gradebook' && method === 'GET') {
+          sendJson(res, 200, await getGradebook(database, user, url));
+          return;
+        }
+        if (pathname === '/api/grades/components' && method === 'GET') {
+          sendJson(res, 200, await listComponents(database, user, url));
+          return;
+        }
+        if (pathname === '/api/grades/components' && method === 'POST') {
+          const body = await readJson<Record<string, unknown>>(req);
+          sendJson(res, 201, { data: await createComponent(database, user, body) });
+          return;
+        }
+        const componentImportMatch = pathname.match(
+          /^\/api\/grades\/components\/([^/]+)\/import\/(preview|confirm)$/,
+        );
+        if (componentImportMatch && method === 'POST') {
+          const buffer = await readBody(req, 10 * 1024 * 1024);
+          const format = url.searchParams.get('format') ?? '';
+          const filename =
+            url.searchParams.get('filename') ??
+            (typeof req.headers['x-file-name'] === 'string' ? req.headers['x-file-name'] : '');
+          sendJson(
+            res, 200,
+            componentImportMatch[2] === 'preview'
+              ? await importEntriesPreview(database, user, componentImportMatch[1], buffer, format, filename)
+              : await importEntriesConfirm(database, user, componentImportMatch[1], buffer, format, filename),
+          );
+          return;
+        }
+        const componentMatch = pathname.match(/^\/api\/grades\/components\/([^/]+)$/);
+        if (componentMatch && method === 'PUT') {
+          const body = await readJson<Record<string, unknown>>(req);
+          sendJson(res, 200, { data: await updateComponent(database, user, componentMatch[1], body) });
+          return;
+        }
+        if (componentMatch && method === 'DELETE') {
+          sendJson(res, 200, await deleteComponent(database, user, componentMatch[1]));
+          return;
+        }
+        if (pathname === '/api/grades/settings' && method === 'GET') {
+          sendJson(res, 200, await getSettings(database, user, url));
+          return;
+        }
+        if (pathname === '/api/grades/settings' && method === 'PUT') {
+          const body = await readJson<Record<string, unknown>>(req);
+          sendJson(res, 200, { data: await updateSettings(database, user, body) });
+          return;
+        }
+        if (pathname === '/api/grades/entries/bulk' && method === 'POST') {
+          const body = await readJson<Record<string, unknown>>(req);
+          sendJson(res, 200, await saveEntriesBulk(database, user, body));
+          return;
+        }
+        if (pathname === '/api/grades/import-template' && method === 'GET') {
+          sendFile(res, await gradeImportTemplate(database, user, url));
+          return;
+        }
+        if (pathname === '/api/grades/sync-sources' && method === 'GET') {
+          sendJson(res, 200, await listSyncSources(database, user, url));
+          return;
+        }
+        if (pathname === '/api/grades/sync' && method === 'POST') {
+          const body = await readJson<Record<string, unknown>>(req);
+          sendJson(res, 200, await syncComponent(database, user, body));
+          return;
+        }
+        if (pathname === '/api/grades/descriptions/bulk' && method === 'POST') {
+          const body = await readJson<Record<string, unknown>>(req);
+          sendJson(res, 200, await saveDescriptionsBulk(database, user, body));
+          return;
+        }
+        if (pathname === '/api/grades/descriptions/generate' && method === 'POST') {
+          const body = await readJson<Record<string, unknown>>(req);
+          sendJson(res, 200, await generateDescriptions(database, user, body));
+          return;
+        }
+        if (pathname === '/api/grades/remedial/bulk' && method === 'POST') {
+          const body = await readJson<Record<string, unknown>>(req);
+          sendJson(res, 200, await saveRemedialBulk(database, user, body));
+          return;
+        }
+        const gradeActionMatch = pathname.match(
+          /^\/api\/grades\/(publish|unpublish|lock|unlock)$/,
+        );
+        if (gradeActionMatch && method === 'POST') {
+          const body = await readJson<Record<string, unknown>>(req);
+          const action = gradeActionMatch[1];
+          sendJson(res, 200, {
+            data: action === 'publish'
+              ? await publishGrades(database, user, body)
+              : action === 'unpublish'
+                ? await unpublishGrades(database, user, body)
+                : action === 'lock'
+                  ? await lockGrades(database, user, body)
+                  : await unlockGrades(database, user, body),
+          });
+          return;
+        }
+        if (pathname === '/api/grades/leger' && method === 'GET') {
+          sendJson(res, 200, await getLeger(database, user, url));
+          return;
+        }
+        if (pathname === '/api/grades/my' && method === 'GET') {
+          sendJson(res, 200, await getMyGrades(database, user, url));
+          return;
+        }
+        const recapMatch = pathname.match(/^\/api\/grades\/students\/([^/]+)\/recap$/);
+        if (recapMatch && method === 'GET') {
+          sendJson(res, 200, await getStudentRecap(database, user, recapMatch[1], url));
+          return;
+        }
+        if (pathname === '/api/grades/export' && method === 'GET') {
+          sendFile(res, await exportGradebookDefault(database, user, url));
+          return;
+        }
+        if (pathname === '/api/grades/audit' && method === 'GET') {
+          sendJson(res, 200, await listGradeAudit(database, user, url));
+          return;
+        }
+
+        // --- Ekspor kompatibel template RDM ---
+        if (pathname === '/api/rdm/example-template' && method === 'GET') {
+          sendFile(res, await exampleRdmTemplate(user));
+          return;
+        }
+        if (pathname === '/api/rdm/templates' && method === 'GET') {
+          sendJson(res, 200, await listRdmTemplates(database, user, url));
+          return;
+        }
+        if (pathname === '/api/rdm/templates' && method === 'POST') {
+          const { body, file } = await readPayload(req, maxUploadBytes);
+          sendJson(res, 201, {
+            data: await uploadRdmTemplate(database, user, body, {
+              dataDir, maxUploadBytes, file,
+            }),
+          });
+          return;
+        }
+        const rdmTemplateMatch = pathname.match(/^\/api\/rdm\/templates\/([^/]+)$/);
+        if (rdmTemplateMatch && method === 'GET') {
+          sendJson(res, 200, { data: await getRdmTemplate(database, user, rdmTemplateMatch[1]) });
+          return;
+        }
+        if (rdmTemplateMatch && method === 'PUT') {
+          const body = await readJson<Record<string, unknown>>(req);
+          sendJson(res, 200, { data: await updateRdmTemplate(database, user, rdmTemplateMatch[1], body) });
+          return;
+        }
+        if (rdmTemplateMatch && method === 'DELETE') {
+          sendJson(res, 200, await deleteRdmTemplate(database, user, rdmTemplateMatch[1], dataDir));
+          return;
+        }
+        if (pathname === '/api/rdm/mappings' && method === 'GET') {
+          sendJson(res, 200, await getRdmMapping(database, user, url));
+          return;
+        }
+        if (pathname === '/api/rdm/mappings' && method === 'PUT') {
+          const body = await readJson<Record<string, unknown>>(req);
+          sendJson(res, 200, { data: await saveRdmMapping(database, user, body) });
+          return;
+        }
+        if (pathname === '/api/rdm/preview' && method === 'GET') {
+          sendJson(res, 200, await previewRdmExport(database, user, url));
+          return;
+        }
+        if (pathname === '/api/rdm/export' && method === 'GET') {
+          const file = await exportRdmTemplate(database, user, url, {
+            dataDir, maxUploadBytes, file: null,
+          });
+          res.setHeader('X-Rdm-Export-Id', file.exportId);
+          sendFile(res, file);
+          return;
+        }
+        if (pathname === '/api/rdm/export-default' && method === 'GET') {
+          const file = await exportRdmDefault(database, user, url);
+          res.setHeader('X-Rdm-Export-Id', file.exportId);
+          sendFile(res, file);
+          return;
+        }
+        if (pathname === '/api/rdm/exports' && method === 'GET') {
+          sendJson(res, 200, await listRdmExports(database, user, url));
+          return;
+        }
+        const rdmExportDownloadMatch = pathname.match(
+          /^\/api\/rdm\/exports\/([^/]+)\/download$/,
+        );
+        if (rdmExportDownloadMatch && method === 'GET') {
+          sendFile(
+            res,
+            await downloadRdmExport(database, user, rdmExportDownloadMatch[1], dataDir),
+          );
+          return;
+        }
+        const rdmExportMatch = pathname.match(/^\/api\/rdm\/exports\/([^/]+)$/);
+        if (rdmExportMatch && (method === 'PUT' || method === 'PATCH')) {
+          const body = await readJson<Record<string, unknown>>(req);
+          sendJson(res, 200, {
+            data: await markRdmExport(database, user, rdmExportMatch[1], body),
+          });
           return;
         }
 

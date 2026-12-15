@@ -260,3 +260,113 @@ SELECT 'e0000000-0000-4000-8000-000000000001', q.id,
 FROM questions q
 WHERE q.bank_id = 'c0000000-0000-4000-8000-000000000001'
 ON CONFLICT (exam_id, position) DO NOTHING;
+
+-- Buku nilai contoh (fiktif): MTs 7A Matematika dengan sumatif per TP
+-- (Kurikulum Merdeka), tugas, SAS, dan satu komponen draf yang belum
+-- dihitung; MI 1A Fikih satu komponen sumatif per TP. Nilai akhir belum
+-- diterbitkan agar alur terbit/kunci bisa dicoba dari demo.
+INSERT INTO grade_settings
+    (id, institution_id, unit_id, class_id, subject_id, semester_id, teacher_id,
+     kktp, rounding, empty_policy) VALUES
+    ('f0000000-0000-4000-8000-000000000101', '10000000-0000-4000-8000-000000000001',
+     '20000000-0000-4000-8000-000000000002', '70000000-0000-4000-8000-000000000002',
+     '50000000-0000-4000-8000-000000000007', '31000000-0000-4000-8000-000000000001',
+     '60000000-0000-4000-8000-000000000002', 75, 'integer', 'ignore'),
+    ('f0000000-0000-4000-8000-000000000102', '10000000-0000-4000-8000-000000000001',
+     '20000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-000000000001',
+     '50000000-0000-4000-8000-000000000003', '31000000-0000-4000-8000-000000000001',
+     '60000000-0000-4000-8000-000000000001', 70, 'integer', 'ignore')
+ON CONFLICT (class_id, subject_id, semester_id) DO NOTHING;
+
+INSERT INTO grade_components
+    (id, institution_id, unit_id, class_id, subject_id, semester_id, teacher_id,
+     created_by, name, kind, weight, max_score, tp_label, kktp, source, status) VALUES
+    ('f0000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000001',
+     '20000000-0000-4000-8000-000000000002', '70000000-0000-4000-8000-000000000002',
+     '50000000-0000-4000-8000-000000000007', '31000000-0000-4000-8000-000000000001',
+     '60000000-0000-4000-8000-000000000002', '40000000-0000-4000-8000-000000000001',
+     'Sumatif TP Bilangan Bulat (Contoh)', 'sumatif_tp', 1, 100,
+     'TP 3.1 Memahami bilangan bulat dan operasinya (contoh)', 70, 'manual', 'published'),
+    ('f0000000-0000-4000-8000-000000000002', '10000000-0000-4000-8000-000000000001',
+     '20000000-0000-4000-8000-000000000002', '70000000-0000-4000-8000-000000000002',
+     '50000000-0000-4000-8000-000000000007', '31000000-0000-4000-8000-000000000001',
+     '60000000-0000-4000-8000-000000000002', '40000000-0000-4000-8000-000000000001',
+     'Tugas Latihan (Contoh)', 'tugas', 1, 100, NULL, NULL, 'manual', 'published'),
+    ('f0000000-0000-4000-8000-000000000003', '10000000-0000-4000-8000-000000000001',
+     '20000000-0000-4000-8000-000000000002', '70000000-0000-4000-8000-000000000002',
+     '50000000-0000-4000-8000-000000000007', '31000000-0000-4000-8000-000000000001',
+     '60000000-0000-4000-8000-000000000002', '40000000-0000-4000-8000-000000000001',
+     'SAS Ganjil (Contoh)', 'sas', 2, 100, NULL, NULL, 'manual', 'published'),
+    ('f0000000-0000-4000-8000-000000000004', '10000000-0000-4000-8000-000000000001',
+     '20000000-0000-4000-8000-000000000002', '70000000-0000-4000-8000-000000000002',
+     '50000000-0000-4000-8000-000000000007', '31000000-0000-4000-8000-000000000001',
+     '60000000-0000-4000-8000-000000000002', '40000000-0000-4000-8000-000000000001',
+     'Kuis Formatif (Contoh, Draf)', 'formatif', 1, 100, NULL, NULL, 'manual', 'draft'),
+    ('f0000000-0000-4000-8000-000000000011', '10000000-0000-4000-8000-000000000001',
+     '20000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-000000000001',
+     '50000000-0000-4000-8000-000000000003', '31000000-0000-4000-8000-000000000001',
+     '60000000-0000-4000-8000-000000000001', '40000000-0000-4000-8000-000000000001',
+     'Sumatif TP Rukun Islam (Contoh)', 'sumatif_tp', 1, 100,
+     'TP 1.1 Mengenal rukun Islam (contoh)', 70, 'manual', 'published')
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO grade_entries (component_id, student_id, score, entered_by) VALUES
+    ('f0000000-0000-4000-8000-000000000001', '80000000-0000-4000-8000-000000000003', 80, '40000000-0000-4000-8000-000000000001'),
+    ('f0000000-0000-4000-8000-000000000001', '80000000-0000-4000-8000-000000000004', 60, '40000000-0000-4000-8000-000000000001'),
+    ('f0000000-0000-4000-8000-000000000002', '80000000-0000-4000-8000-000000000003', 90, '40000000-0000-4000-8000-000000000001'),
+    ('f0000000-0000-4000-8000-000000000002', '80000000-0000-4000-8000-000000000004', 70, '40000000-0000-4000-8000-000000000001'),
+    ('f0000000-0000-4000-8000-000000000003', '80000000-0000-4000-8000-000000000003', 85, '40000000-0000-4000-8000-000000000001'),
+    ('f0000000-0000-4000-8000-000000000003', '80000000-0000-4000-8000-000000000004', 55, '40000000-0000-4000-8000-000000000001'),
+    ('f0000000-0000-4000-8000-000000000004', '80000000-0000-4000-8000-000000000003', 100, '40000000-0000-4000-8000-000000000001'),
+    ('f0000000-0000-4000-8000-000000000011', '80000000-0000-4000-8000-000000000001', 90, '40000000-0000-4000-8000-000000000001'),
+    ('f0000000-0000-4000-8000-000000000011', '80000000-0000-4000-8000-000000000002', 80, '40000000-0000-4000-8000-000000000001')
+ON CONFLICT (component_id, student_id) DO NOTHING;
+
+-- Template RDM CONTOH FIKTIF (bukan format resmi) + pemetaannya, agar alur
+-- pratinjau/ekspor kompatibel template RDM bisa dicoba dari demo. Satu
+-- baris template sengaja siswa fiktif yang tidak ada di aplikasi dan satu
+-- siswa aplikasi sengaja tidak ada di template, untuk melihat laporan
+-- kecocokan.
+INSERT INTO rdm_templates
+    (id, institution_id, unit_id, semester_id, subject_id, name, sheet_name,
+     header_row, headers, template_rows, sheets, is_example, created_by) VALUES
+    ('f1000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000001',
+     '20000000-0000-4000-8000-000000000002', '31000000-0000-4000-8000-000000000001',
+     '50000000-0000-4000-8000-000000000007',
+     'Template RDM Contoh Fiktif — Bukan Format Resmi', 'Nilai MTK', 2,
+     '["nisn","nama","rombel","tp_bilangan_bulat","kktp_tp","sas","nilai_akhir","predikat","deskripsi"]'::jsonb,
+     '[["CONTOH FIKTIF — BUKAN FORMAT RESMI RDM",null,null,null,null,null,null,null,null],
+       ["nisn","nama","rombel","tp_bilangan_bulat","kktp_tp","sas","nilai_akhir","predikat","deskripsi"],
+       ["0000000003","Siswa Contoh Tiga","7A",null,null,null,null,null,null],
+       ["0000000009","Siswa Fiktif Sembilan","7A",null,null,null,null,null,null]]'::jsonb,
+     '[{"name":"Nilai MTK","rows":[["CONTOH FIKTIF — BUKAN FORMAT RESMI RDM",null,null,null,null,null,null,null,null],["nisn","nama","rombel","tp_bilangan_bulat","kktp_tp","sas","nilai_akhir","predikat","deskripsi"],["0000000003","Siswa Contoh Tiga","7A",null,null,null,null,null,null],["0000000009","Siswa Fiktif Sembilan","7A",null,null,null,null,null,null]]},
+       {"name":"Petunjuk","rows":[["Template contoh fiktif untuk mencoba pemetaan kolom."],["Template sungguhan minta dari operator RDM madrasah Anda."]]}]'::jsonb,
+     TRUE, '40000000-0000-4000-8000-000000000001')
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO rdm_mappings
+    (id, institution_id, unit_id, semester_id, subject_id, template_id,
+     match_field, mapping, created_by, updated_by)
+SELECT 'f2000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000001',
+       '20000000-0000-4000-8000-000000000002', '31000000-0000-4000-8000-000000000001',
+       '50000000-0000-4000-8000-000000000007', 'f1000000-0000-4000-8000-000000000001',
+       'nisn',
+       '{"columns":[
+          {"index":0,"header":"nisn","field":"nisn"},
+          {"index":1,"header":"nama","field":"nama"},
+          {"index":2,"header":"rombel","field":"rombel"},
+          {"index":3,"header":"tp_bilangan_bulat","field":"component:f0000000-0000-4000-8000-000000000001"},
+          {"index":4,"header":"kktp_tp","field":"component_kktp:f0000000-0000-4000-8000-000000000001"},
+          {"index":5,"header":"sas","field":"sas"},
+          {"index":6,"header":"nilai_akhir","field":"nilai_akhir"},
+          {"index":7,"header":"predikat","field":"predikat"},
+          {"index":8,"header":"deskripsi","field":"deskripsi"}
+        ]}'::jsonb,
+       '40000000-0000-4000-8000-000000000001', '40000000-0000-4000-8000-000000000001'
+WHERE NOT EXISTS (
+    SELECT 1 FROM rdm_mappings
+    WHERE id = 'f2000000-0000-4000-8000-000000000001'
+       OR (unit_id = '20000000-0000-4000-8000-000000000002'
+           AND semester_id = '31000000-0000-4000-8000-000000000001'
+           AND subject_id = '50000000-0000-4000-8000-000000000007')
+);

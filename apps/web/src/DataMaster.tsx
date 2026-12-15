@@ -8,7 +8,7 @@ import {
   type User,
 } from './api';
 
-type Tab = 'students' | 'teachers' | 'classes' | 'subjects';
+type Tab = 'students' | 'teachers' | 'classes' | 'subjects' | 'units';
 type Row = Record<string, unknown>;
 
 const TAB_LABELS: Record<Tab, string> = {
@@ -16,6 +16,7 @@ const TAB_LABELS: Record<Tab, string> = {
   teachers: 'Guru',
   classes: 'Rombel',
   subjects: 'Mata Pelajaran',
+  units: 'Unit & NSM/NPSN',
 };
 
 const STATUS_LABELS: Record<string, string> = {
@@ -89,11 +90,18 @@ export default function DataMaster({
 
   const isAdmin = ['system_admin', 'madrasah_admin'].includes(user.role);
   const canWrite =
-    isAdmin ||
-    (user.role === 'vice_curriculum' && (tab === 'classes' || tab === 'subjects'));
-  const canExport = [...['system_admin', 'madrasah_admin'], 'principal', 'vice_curriculum'].includes(user.role);
+    tab !== 'units' &&
+    (isAdmin ||
+      (user.role === 'vice_curriculum' && (tab === 'classes' || tab === 'subjects')));
+  const canExport =
+    tab !== 'units' &&
+    [...['system_admin', 'madrasah_admin'], 'principal', 'vice_curriculum'].includes(user.role);
 
   const load = useCallback(async () => {
+    if (tab === 'units') {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError('');
     try {
@@ -159,6 +167,8 @@ export default function DataMaster({
           { key: 'capacity', label: 'Kapasitas' },
           { key: 'academicYearName', label: 'Tahun Ajaran' },
         ];
+      case 'units':
+        return [];
       case 'subjects':
         return [
           { key: 'code', label: 'Kode' },
@@ -240,6 +250,10 @@ export default function DataMaster({
         ))}
       </div>
 
+      {tab === 'units' ? (
+        <UnitsSection isAdmin={isAdmin} fallbackUnits={units} />
+      ) : (
+        <>
       <div className="master-filters">
         <label className="search-field">
           <span className="sr-only">Cari {TAB_LABELS[tab]}</span>
@@ -359,7 +373,10 @@ export default function DataMaster({
         </>
       )}
 
-      {(creating || editing) && (
+        </>
+      )}
+
+      {(creating || editing) && tab !== 'units' && (
         <MasterDialog
           tab={tab}
           row={editing}
@@ -782,6 +799,252 @@ function ImportDialog({
           </footer>
         </div>
       </div>
+    </div>
+  );
+}
+
+/* ================= Unit madrasah + NSM/NPSN ================= */
+
+function UnitsSection({
+  isAdmin,
+  fallbackUnits,
+}: {
+  isAdmin: boolean;
+  fallbackUnits: Unit[];
+}) {
+  const [units, setUnits] = useState<Unit[]>(fallbackUnits);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [editing, setEditing] = useState<Unit | null>(null);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const result = await apiFetch<{ units: Unit[] }>('/api/units');
+      setUnits(result.units);
+      setError('');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal memuat unit madrasah.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  return (
+    <div className="units-section">
+      <p className="panel-note">
+        NSM (Nomor Statistik Madrasah, 12 digit) dan NPSN (8 digit) adalah identitas resmi unit
+        MI/MTs/MA untuk keperluan EMIS/RDM. Keduanya boleh kosong, tetapi bila diisi formatnya
+        harus persis.
+        {!isAdmin && ' Peran Anda hanya bisa melihat identitas unit ini.'}
+      </p>
+      {error && <p className="alert alert-error" role="alert">{error}</p>}
+      {notice && <p className="alert alert-ok" role="status">{notice}</p>}
+      {loading ? (
+        <p className="loading-note" role="status">Memuat unit…</p>
+      ) : units.length === 0 ? (
+        <div className="empty-state">
+          <h3>Belum ada unit madrasah</h3>
+          <p>Unit MI/MTs/MA dibuat saat pemasangan awal. Hubungi admin sistem bila unit belum ada.</p>
+          <div className="empty-actions">
+            <button type="button" className="btn btn-primary" onClick={() => void load()}>
+              Muat Ulang
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="table-wrap">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>Unit</th>
+                <th>Jenjang</th>
+                <th>NSM (12 digit)</th>
+                <th>NPSN (8 digit)</th>
+                <th>Alamat</th>
+                <th>Status</th>
+                {isAdmin && <th>Aksi</th>}
+              </tr>
+            </thead>
+            <tbody>
+              {units.map((unit) => (
+                <tr key={unit.id}>
+                  <td data-label="Unit">{unit.name}</td>
+                  <td data-label="Jenjang">{unit.level}</td>
+                  <td data-label="NSM">{unit.nsm || '— belum diisi'}</td>
+                  <td data-label="NPSN">{unit.npsn || '— belum diisi'}</td>
+                  <td data-label="Alamat">{unit.address || '—'}</td>
+                  <td data-label="Status">{unit.isActive ? 'Aktif' : 'Nonaktif'}</td>
+                  {isAdmin && (
+                    <td data-label="Aksi">
+                      <button
+                        type="button"
+                        className="btn btn-small"
+                        onClick={() => setEditing(unit)}
+                      >
+                        Ubah Unit
+                      </button>
+                    </td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {editing && (
+        <UnitDialog
+          unit={editing}
+          onClose={() => setEditing(null)}
+          onSaved={(message) => {
+            setEditing(null);
+            setNotice(message);
+            void load();
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function UnitDialog({
+  unit,
+  onClose,
+  onSaved,
+}: {
+  unit: Unit;
+  onClose: () => void;
+  onSaved: (message: string) => void;
+}) {
+  const [form, setForm] = useState({
+    name: unit.name,
+    code: unit.code,
+    nsm: unit.nsm ?? '',
+    npsn: unit.npsn ?? '',
+    address: unit.address ?? '',
+    isActive: unit.isActive,
+  });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    if (form.nsm.trim() !== '' && !/^\d{12}$/.test(form.nsm.trim())) {
+      setError('NSM harus tepat 12 digit angka, atau dikosongkan.');
+      return;
+    }
+    if (form.npsn.trim() !== '' && !/^\d{8}$/.test(form.npsn.trim())) {
+      setError('NPSN harus tepat 8 digit angka, atau dikosongkan.');
+      return;
+    }
+    setBusy(true);
+    setError('');
+    try {
+      await apiJson(`/api/units/${unit.id}`, 'PUT', {
+        name: form.name.trim(),
+        code: form.code.trim(),
+        nsm: form.nsm.trim(),
+        npsn: form.npsn.trim(),
+        address: form.address.trim(),
+        isActive: form.isActive,
+      });
+      onSaved(`Unit ${unit.level} diperbarui — NSM/NPSN tersimpan. Muat ulang halaman agar pilihan unit ikut segar.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal menyimpan unit.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="dialog-backdrop" role="presentation" onClick={onClose}>
+      <section
+        className="dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-label={`Ubah unit ${unit.level}`}
+        onClick={(event) => event.stopPropagation()}
+      >
+        <header>
+          <h3>Ubah Unit {unit.level}</h3>
+          <button type="button" className="icon-btn" onClick={onClose} aria-label="Tutup">
+            ×
+          </button>
+        </header>
+        <form className="dialog-form" onSubmit={submit}>
+          <label className="wide">
+            Nama unit
+            <input
+              required
+              value={form.name}
+              onChange={(event) => setForm({ ...form, name: event.target.value })}
+            />
+          </label>
+          <label>
+            Kode unit
+            <input
+              required
+              value={form.code}
+              onChange={(event) => setForm({ ...form, code: event.target.value })}
+            />
+          </label>
+          <label>
+            NSM (12 digit)
+            <input
+              inputMode="numeric"
+              pattern="[0-9]{12}"
+              maxLength={12}
+              value={form.nsm}
+              placeholder="12 digit angka"
+              onChange={(event) =>
+                setForm({ ...form, nsm: event.target.value.replace(/\D/g, '') })
+              }
+            />
+          </label>
+          <label>
+            NPSN (8 digit)
+            <input
+              inputMode="numeric"
+              pattern="[0-9]{8}"
+              maxLength={8}
+              value={form.npsn}
+              placeholder="8 digit angka"
+              onChange={(event) =>
+                setForm({ ...form, npsn: event.target.value.replace(/\D/g, '') })
+              }
+            />
+          </label>
+          <label className="wide">
+            Alamat
+            <input
+              value={form.address}
+              onChange={(event) => setForm({ ...form, address: event.target.value })}
+            />
+          </label>
+          <label className="check-label wide">
+            <input
+              type="checkbox"
+              checked={form.isActive}
+              onChange={(event) => setForm({ ...form, isActive: event.target.checked })}
+            />
+            Unit aktif
+          </label>
+          {error && <p className="alert alert-error wide" role="alert">{error}</p>}
+          <footer className="wide">
+            <button type="button" className="btn btn-ghost" onClick={onClose}>
+              Batal
+            </button>
+            <button type="submit" className="btn btn-primary" disabled={busy}>
+              {busy ? 'Menyimpan…' : 'Simpan Unit'}
+            </button>
+          </footer>
+        </form>
+      </section>
     </div>
   );
 }

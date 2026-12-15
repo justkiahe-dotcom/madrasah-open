@@ -2,7 +2,7 @@ import path from 'node:path';
 
 export const APP_NAME = 'lms-madrasah';
 export const APP_DISPLAY_NAME = 'LMS Madrasah';
-export const APP_VERSION = '0.4.0';
+export const APP_VERSION = '0.5.0';
 
 export interface Config {
   host: string;

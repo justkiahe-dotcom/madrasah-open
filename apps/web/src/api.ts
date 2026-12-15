@@ -16,6 +16,7 @@ export interface Unit {
   name: string;
   code: string;
   npsn: string | null;
+  nsm: string | null;
   address: string | null;
   isActive: boolean;
 }

@@ -202,7 +202,23 @@ export function studentScope(
 }
 
 const UNIT_COLUMNS = `id, institution_id AS "institutionId", level, name, code, npsn,
-  address, is_active AS "isActive", created_at AS "createdAt", updated_at AS "updatedAt"`;
+  nsm, address, is_active AS "isActive", created_at AS "createdAt", updated_at AS "updatedAt"`;
+
+/** NSM 12 digit, NPSN 8 digit; kosong boleh, terisi harus persis formatnya. */
+function validUnitIdentity(
+  value: unknown, digits: number, field: string, label: string,
+): string | null {
+  const text = nullableStr(value);
+  if (text === null) return null;
+  if (!new RegExp(`^\\d{${digits}}$`).test(text)) {
+    throw new ApiError(
+      400, 'validation',
+      `${label} harus tepat ${digits} digit angka.`,
+      { [field]: `Tepat ${digits} digit angka.` },
+    );
+  }
+  return text;
+}
 
 export async function listUnits(db: Db, user: CurrentUser) {
   const institutionId = await resolveInstitutionId(db, user);
@@ -236,16 +252,25 @@ export async function updateUnit(
   if (!before.rows[0]) throw new ApiError(404, 'not_found', 'Unit tidak ditemukan.');
   const name = requiredStr(body.name ?? before.rows[0].name, 'name', 'Nama unit');
   const code = requiredStr(body.code ?? before.rows[0].code, 'code', 'Kode unit');
+  const npsn = validUnitIdentity(
+    body.npsn === undefined ? before.rows[0].npsn : body.npsn, 8, 'npsn', 'NPSN',
+  );
+  const nsm = validUnitIdentity(
+    body.nsm === undefined ? before.rows[0].nsm : body.nsm, 12, 'nsm', 'NSM',
+  );
   try {
     const result = await db.query(
-      `UPDATE units SET name = $1, code = $2, npsn = $3, address = $4,
-              is_active = $5, updated_at = now()
-       WHERE id = $6 RETURNING ${UNIT_COLUMNS}`,
+      `UPDATE units SET name = $1, code = $2, npsn = $3, nsm = $4, address = $5,
+              is_active = $6, updated_at = now()
+       WHERE id = $7 RETURNING ${UNIT_COLUMNS}`,
       [
         name,
         code,
-        nullableStr(body.npsn),
-        nullableStr(body.address),
+        npsn,
+        nsm,
+        body.address === undefined
+          ? (before.rows[0].address as string | null)
+          : nullableStr(body.address),
         body.isActive === undefined ? before.rows[0].isActive : Boolean(body.isActive),
         unitId,
       ],
