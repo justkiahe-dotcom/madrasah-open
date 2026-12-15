@@ -72,6 +72,74 @@ import {
   updateTeacher,
   updateUnit,
 } from './master';
+import {
+  createAssignment,
+  createMaterial,
+  deleteAssignment,
+  deleteMaterial,
+  getAssignment,
+  getMaterial,
+  gradeSubmission,
+  gradeSubmissionsBulk,
+  listAssignments,
+  listMaterials,
+  listSubmissions,
+  submitAssignment,
+  updateAssignment,
+  updateMaterial,
+  type UploadContext,
+} from './pembelajaran';
+import {
+  createQuestion,
+  createQuestionBank,
+  deleteQuestion,
+  deleteQuestionBank,
+  duplicateQuestion,
+  exportQuestions,
+  getQuestionBank,
+  importQuestionsConfirm,
+  importQuestionsPreview,
+  listQuestionBanks,
+  listQuestions,
+  questionTemplateFile,
+  updateQuestion,
+  updateQuestionBank,
+} from './bankSoal';
+import {
+  autosaveAnswer,
+  closeExam,
+  createExam,
+  deleteExam,
+  enterExam,
+  examAnalysis,
+  examEvents,
+  examResults,
+  examSessionAnswers,
+  exportExamResults,
+  getExam,
+  getExamQuestions,
+  gradeExamAnswer,
+  listExams,
+  myExamResult,
+  myExamSession,
+  publishExam,
+  regenerateExamToken,
+  recordExamEvent,
+  resetExamSession,
+  submitExamSession,
+  updateExam,
+} from './cbt';
+import {
+  deleteUploadedFile,
+  downloadFile,
+  parseMultipart,
+  publicFile,
+  storeUpload,
+  validateUpload,
+  type UploadedPart,
+} from './files';
+import { requireRole } from './auth';
+import { institutionOrThrow } from './master';
 
 const MIME_TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -121,10 +189,52 @@ function sendFile(
   res.writeHead(200, {
     'Content-Type': file.contentType,
     'Content-Length': file.buffer.length,
-    'Content-Disposition': `attachment; filename="${file.filename}"`,
+    'Content-Disposition':
+      `attachment; filename="${file.filename.replace(/["\r\n]/g, '_')}"; ` +
+      `filename*=UTF-8''${encodeURIComponent(file.filename)}`,
     'Cache-Control': 'no-store',
   });
   res.end(file.buffer);
+}
+
+/**
+ * Payload endpoint pembelajaran: JSON biasa, atau multipart/form-data dengan
+ * field teks + satu berkas di field "file" (juga menerima "image"/"attachment").
+ * Field multipart yang berisi JSON (diawali { atau [) diurai menjadi objek.
+ */
+async function readPayload(
+  req: http.IncomingMessage,
+  maxUploadBytes: number,
+): Promise<{ body: Record<string, unknown>; file: UploadedPart | null }> {
+  const contentType = req.headers['content-type'] ?? '';
+  if (contentType.toLowerCase().startsWith('multipart/form-data')) {
+    const buffer = await readBody(req, maxUploadBytes + 1024 * 1024);
+    const multipart = parseMultipart(buffer, contentType);
+    const body: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(multipart.fields)) {
+      const trimmed = value.trim();
+      if (
+        (trimmed.startsWith('{') && trimmed.endsWith('}')) ||
+        (trimmed.startsWith('[') && trimmed.endsWith(']'))
+      ) {
+        try {
+          body[key] = JSON.parse(trimmed);
+          continue;
+        } catch {
+          // biarkan sebagai teks
+        }
+      }
+      body[key] = value;
+    }
+    const file =
+      multipart.files.find((part) =>
+        ['file', 'image', 'attachment'].includes(part.fieldName),
+      ) ??
+      multipart.files[0] ??
+      null;
+    return { body, file };
+  }
+  return { body: await readJson<Record<string, unknown>>(req), file: null };
 }
 
 export function createApp(config: Config, deps: AppDeps = {}): http.Server {
@@ -134,6 +244,15 @@ export function createApp(config: Config, deps: AppDeps = {}): http.Server {
       : config.databaseUrl
         ? createPgDb(config.databaseUrl)
         : null;
+
+  // Tes lama menyuntikkan config tanpa dataDir/maxUploadBytes: beri bawaan.
+  const dataDir = config.dataDir ?? path.resolve(process.cwd(), 'data');
+  const maxUploadBytes = config.maxUploadBytes ?? 20 * 1024 * 1024;
+  const uploadContext = (file: UploadedPart | null): UploadContext => ({
+    dataDir,
+    maxUploadBytes,
+    file,
+  });
 
   const requireDb = (): Db => {
     if (!db) {
@@ -200,7 +319,14 @@ export function createApp(config: Config, deps: AppDeps = {}): http.Server {
           pathname.startsWith('/api/schedule') ||
           pathname.startsWith('/api/attendance') ||
           pathname.startsWith('/api/journals') ||
-          pathname.startsWith('/api/leave-requests');
+          pathname.startsWith('/api/leave-requests') ||
+          pathname.startsWith('/api/files') ||
+          pathname.startsWith('/api/materials') ||
+          pathname.startsWith('/api/assignments') ||
+          pathname.startsWith('/api/question-banks') ||
+          pathname.startsWith('/api/questions') ||
+          pathname.startsWith('/api/exams') ||
+          pathname.startsWith('/api/exam-sessions');
         if (!knownApi) {
           throw new ApiError(404, 'not_found', 'Endpoint tidak ditemukan.');
         }
@@ -438,6 +564,315 @@ export function createApp(config: Config, deps: AppDeps = {}): http.Server {
           }
         }
 
+        // --- Berkas unggahan (unduhan selalu terautorisasi) ---
+        if (pathname === '/api/files' && method === 'POST') {
+          requireRole(user, ['system_admin', 'madrasah_admin', 'teacher', 'student', 'guardian']);
+          const institutionId = await institutionOrThrow(database, user);
+          const { file } = await readPayload(req, maxUploadBytes);
+          if (!file) {
+            throw new ApiError(400, 'validation', 'Berkas wajib diunggah di field "file".');
+          }
+          const stored = await storeUpload(
+            database,
+            user,
+            dataDir,
+            validateUpload(file, maxUploadBytes),
+            { institutionId, unitId: user.unitId },
+          );
+          sendJson(res, 201, {
+            data: publicFile(stored as unknown as Record<string, unknown>),
+          });
+          return;
+        }
+        const fileMatch = pathname.match(/^\/api\/files\/([^/]+)$/);
+        if (fileMatch && method === 'GET') {
+          sendFile(res, await downloadFile(database, user, dataDir, fileMatch[1]));
+          return;
+        }
+        if (fileMatch && method === 'DELETE') {
+          sendJson(res, 200, await deleteUploadedFile(database, user, dataDir, fileMatch[1]));
+          return;
+        }
+
+        // --- Materi ---
+        if (pathname === '/api/materials' && method === 'GET') {
+          sendJson(res, 200, await listMaterials(database, user, url));
+          return;
+        }
+        if (pathname === '/api/materials' && method === 'POST') {
+          const { body, file } = await readPayload(req, maxUploadBytes);
+          sendJson(res, 201, {
+            data: await createMaterial(database, user, body, uploadContext(file)),
+          });
+          return;
+        }
+        const materialMatch = pathname.match(/^\/api\/materials\/([^/]+)$/);
+        if (materialMatch && method === 'GET') {
+          sendJson(res, 200, { data: await getMaterial(database, user, materialMatch[1]) });
+          return;
+        }
+        if (materialMatch && method === 'PUT') {
+          const { body, file } = await readPayload(req, maxUploadBytes);
+          sendJson(res, 200, {
+            data: await updateMaterial(database, user, materialMatch[1], body, uploadContext(file)),
+          });
+          return;
+        }
+        if (materialMatch && method === 'DELETE') {
+          sendJson(res, 200, await deleteMaterial(database, user, materialMatch[1], uploadContext(null)));
+          return;
+        }
+
+        // --- Tugas & pengumpulan ---
+        if (pathname === '/api/assignments' && method === 'GET') {
+          sendJson(res, 200, await listAssignments(database, user, url));
+          return;
+        }
+        if (pathname === '/api/assignments' && method === 'POST') {
+          const { body, file } = await readPayload(req, maxUploadBytes);
+          const created = await createAssignment(database, user, body, uploadContext(file));
+          sendJson(res, 201, Array.isArray((created as { data?: unknown }).data) ? created : { data: created });
+          return;
+        }
+        const gradeBulkMatch = pathname.match(/^\/api\/assignments\/([^/]+)\/submissions\/grade-bulk$/);
+        if (gradeBulkMatch && method === 'POST') {
+          const body = await readJson<Record<string, unknown>>(req);
+          sendJson(res, 200, await gradeSubmissionsBulk(database, user, gradeBulkMatch[1], body));
+          return;
+        }
+        const gradeMatch = pathname.match(/^\/api\/assignments\/([^/]+)\/submissions\/([^/]+)\/grade$/);
+        if (gradeMatch && method === 'PUT') {
+          const body = await readJson<Record<string, unknown>>(req);
+          sendJson(res, 200, {
+            data: await gradeSubmission(database, user, gradeMatch[1], gradeMatch[2], body),
+          });
+          return;
+        }
+        const submissionsMatch = pathname.match(/^\/api\/assignments\/([^/]+)\/submissions$/);
+        if (submissionsMatch && method === 'GET') {
+          sendJson(res, 200, await listSubmissions(database, user, submissionsMatch[1]));
+          return;
+        }
+        if (submissionsMatch && method === 'POST') {
+          const { body, file } = await readPayload(req, maxUploadBytes);
+          sendJson(res, 201, {
+            data: await submitAssignment(database, user, submissionsMatch[1], body, uploadContext(file)),
+          });
+          return;
+        }
+        const assignmentMatch = pathname.match(/^\/api\/assignments\/([^/]+)$/);
+        if (assignmentMatch && method === 'GET') {
+          sendJson(res, 200, { data: await getAssignment(database, user, assignmentMatch[1], url) });
+          return;
+        }
+        if (assignmentMatch && method === 'PUT') {
+          const { body, file } = await readPayload(req, maxUploadBytes);
+          sendJson(res, 200, {
+            data: await updateAssignment(database, user, assignmentMatch[1], body, uploadContext(file)),
+          });
+          return;
+        }
+        if (assignmentMatch && method === 'DELETE') {
+          sendJson(res, 200, await deleteAssignment(database, user, assignmentMatch[1], uploadContext(null)));
+          return;
+        }
+
+        // --- Bank soal ---
+        if (pathname === '/api/question-banks/import-template' && method === 'GET') {
+          requireRole(user, ['system_admin', 'madrasah_admin', 'principal', 'vice_curriculum', 'teacher']);
+          sendFile(res, await questionTemplateFile(url.searchParams.get('format') ?? 'csv'));
+          return;
+        }
+        if (pathname === '/api/question-banks' && method === 'GET') {
+          sendJson(res, 200, await listQuestionBanks(database, user, url));
+          return;
+        }
+        if (pathname === '/api/question-banks' && method === 'POST') {
+          const body = await readJson<Record<string, unknown>>(req);
+          sendJson(res, 201, { data: await createQuestionBank(database, user, body) });
+          return;
+        }
+        const bankImportMatch = pathname.match(/^\/api\/question-banks\/([^/]+)\/import\/(preview|confirm)$/);
+        if (bankImportMatch && method === 'POST') {
+          const buffer = await readBody(req, 10 * 1024 * 1024);
+          const format = url.searchParams.get('format') ?? '';
+          const filename =
+            url.searchParams.get('filename') ??
+            (typeof req.headers['x-file-name'] === 'string' ? req.headers['x-file-name'] : '');
+          sendJson(
+            res,
+            200,
+            bankImportMatch[2] === 'preview'
+              ? await importQuestionsPreview(database, user, bankImportMatch[1], buffer, format, filename)
+              : await importQuestionsConfirm(database, user, bankImportMatch[1], buffer, format, filename),
+          );
+          return;
+        }
+        const bankExportMatch = pathname.match(/^\/api\/question-banks\/([^/]+)\/export$/);
+        if (bankExportMatch && method === 'GET') {
+          sendFile(
+            res,
+            await exportQuestions(database, user, bankExportMatch[1], url.searchParams.get('format') ?? 'csv'),
+          );
+          return;
+        }
+        const bankQuestionsMatch = pathname.match(/^\/api\/question-banks\/([^/]+)\/questions$/);
+        if (bankQuestionsMatch && method === 'GET') {
+          sendJson(res, 200, await listQuestions(database, user, bankQuestionsMatch[1], url));
+          return;
+        }
+        if (bankQuestionsMatch && method === 'POST') {
+          const { body, file } = await readPayload(req, maxUploadBytes);
+          sendJson(res, 201, {
+            data: await createQuestion(database, user, bankQuestionsMatch[1], body, uploadContext(file)),
+          });
+          return;
+        }
+        const bankMatch = pathname.match(/^\/api\/question-banks\/([^/]+)$/);
+        if (bankMatch && method === 'GET') {
+          sendJson(res, 200, { data: await getQuestionBank(database, user, bankMatch[1]) });
+          return;
+        }
+        if (bankMatch && method === 'PUT') {
+          const body = await readJson<Record<string, unknown>>(req);
+          sendJson(res, 200, { data: await updateQuestionBank(database, user, bankMatch[1], body) });
+          return;
+        }
+        if (bankMatch && method === 'DELETE') {
+          sendJson(res, 200, await deleteQuestionBank(database, user, bankMatch[1], uploadContext(null)));
+          return;
+        }
+        const duplicateMatch = pathname.match(/^\/api\/questions\/([^/]+)\/duplicate$/);
+        if (duplicateMatch && method === 'POST') {
+          const body = await readJson<Record<string, unknown>>(req);
+          sendJson(res, 201, { data: await duplicateQuestion(database, user, duplicateMatch[1], body) });
+          return;
+        }
+        const questionMatch = pathname.match(/^\/api\/questions\/([^/]+)$/);
+        if (questionMatch && method === 'PUT') {
+          const { body, file } = await readPayload(req, maxUploadBytes);
+          sendJson(res, 200, {
+            data: await updateQuestion(database, user, questionMatch[1], body, uploadContext(file)),
+          });
+          return;
+        }
+        if (questionMatch && method === 'DELETE') {
+          sendJson(res, 200, await deleteQuestion(database, user, questionMatch[1], uploadContext(null)));
+          return;
+        }
+
+        // --- CBT / ujian ---
+        if (pathname === '/api/exams' && method === 'GET') {
+          sendJson(res, 200, await listExams(database, user, url));
+          return;
+        }
+        if (pathname === '/api/exams' && method === 'POST') {
+          const body = await readJson<Record<string, unknown>>(req);
+          sendJson(res, 201, { data: await createExam(database, user, body) });
+          return;
+        }
+        const examActionMatch = pathname.match(
+          /^\/api\/exams\/([^/]+)\/(publish|close|token|enter|my-session|my-result|results|analysis|events|export|questions)$/,
+        );
+        if (examActionMatch) {
+          const [, examId, action] = examActionMatch;
+          if (action === 'publish' && method === 'POST') {
+            sendJson(res, 200, { data: await publishExam(database, user, examId) });
+            return;
+          }
+          if (action === 'token' && method === 'POST') {
+            sendJson(res, 200, { data: await regenerateExamToken(database, user, examId) });
+            return;
+          }
+          if (action === 'close' && method === 'POST') {
+            sendJson(res, 200, { data: await closeExam(database, user, examId) });
+            return;
+          }
+          if (action === 'enter' && method === 'POST') {
+            const body = await readJson<Record<string, unknown>>(req);
+            sendJson(res, 200, await enterExam(database, user, examId, body));
+            return;
+          }
+          if (action === 'my-session' && method === 'GET') {
+            sendJson(res, 200, await myExamSession(database, user, examId));
+            return;
+          }
+          if (action === 'my-result' && method === 'GET') {
+            sendJson(res, 200, await myExamResult(database, user, examId, url));
+            return;
+          }
+          if (action === 'results' && method === 'GET') {
+            sendJson(res, 200, await examResults(database, user, examId));
+            return;
+          }
+          if (action === 'analysis' && method === 'GET') {
+            sendJson(res, 200, await examAnalysis(database, user, examId));
+            return;
+          }
+          if (action === 'events' && method === 'GET') {
+            sendJson(res, 200, await examEvents(database, user, examId, url));
+            return;
+          }
+          if (action === 'export' && method === 'GET') {
+            sendFile(res, await exportExamResults(database, user, examId, url.searchParams.get('format') ?? 'csv'));
+            return;
+          }
+          if (action === 'questions' && method === 'GET') {
+            sendJson(res, 200, await getExamQuestions(database, user, examId));
+            return;
+          }
+        }
+        const examMatch = pathname.match(/^\/api\/exams\/([^/]+)$/);
+        if (examMatch && method === 'GET') {
+          sendJson(res, 200, { data: await getExam(database, user, examMatch[1]) });
+          return;
+        }
+        if (examMatch && method === 'PUT') {
+          const body = await readJson<Record<string, unknown>>(req);
+          sendJson(res, 200, { data: await updateExam(database, user, examMatch[1], body) });
+          return;
+        }
+        if (examMatch && method === 'DELETE') {
+          sendJson(res, 200, await deleteExam(database, user, examMatch[1]));
+          return;
+        }
+        const sessionAnswerMatch = pathname.match(
+          /^\/api\/exam-sessions\/([^/]+)\/answers\/([^/]+)(\/grade)?$/,
+        );
+        if (sessionAnswerMatch && method === 'PUT' && !sessionAnswerMatch[3]) {
+          const body = await readJson<Record<string, unknown>>(req);
+          sendJson(res, 200, await autosaveAnswer(database, user, sessionAnswerMatch[1], sessionAnswerMatch[2], body));
+          return;
+        }
+        if (sessionAnswerMatch && method === 'PUT' && sessionAnswerMatch[3]) {
+          const body = await readJson<Record<string, unknown>>(req);
+          sendJson(res, 200, {
+            data: await gradeExamAnswer(database, user, sessionAnswerMatch[1], sessionAnswerMatch[2], body),
+          });
+          return;
+        }
+        const sessionActionMatch = pathname.match(
+          /^\/api\/exam-sessions\/([^/]+)\/(submit|events|answers)$/,
+        );
+        if (sessionActionMatch && sessionActionMatch[2] === 'submit' && method === 'POST') {
+          sendJson(res, 200, await submitExamSession(database, user, sessionActionMatch[1]));
+          return;
+        }
+        if (sessionActionMatch && sessionActionMatch[2] === 'events' && method === 'POST') {
+          const body = await readJson<Record<string, unknown>>(req);
+          sendJson(res, 200, await recordExamEvent(database, user, sessionActionMatch[1], body));
+          return;
+        }
+        if (sessionActionMatch && sessionActionMatch[2] === 'answers' && method === 'GET') {
+          sendJson(res, 200, await examSessionAnswers(database, user, sessionActionMatch[1]));
+          return;
+        }
+        const sessionMatch = pathname.match(/^\/api\/exam-sessions\/([^/]+)$/);
+        if (sessionMatch && method === 'DELETE') {
+          sendJson(res, 200, await resetExamSession(database, user, sessionMatch[1]));
+          return;
+        }
+
         // --- Impor & ekspor ---
         const templateMatch = pathname.match(/^\/api\/import\/templates\/([^/]+)$/);
         if (templateMatch && method === 'GET') {
@@ -495,6 +930,12 @@ export function createApp(config: Config, deps: AppDeps = {}): http.Server {
         }
 
         throw new ApiError(404, 'not_found', 'Endpoint tidak ditemukan.');
+      }
+
+      // Folder unggahan tidak pernah disajikan statis; unduhan hanya lewat
+      // /api/files/:id yang terautorisasi.
+      if (pathname.startsWith('/uploads/')) {
+        throw new ApiError(404, 'not_found', 'Halaman tidak ditemukan.');
       }
 
       if (method === 'GET' && serveStatic(config, pathname, res)) {

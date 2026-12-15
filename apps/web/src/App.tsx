@@ -2,6 +2,9 @@ import { useCallback, useEffect, useState } from 'react';
 import { ApiClientError, apiFetch, apiJson, type Unit, type User } from './api';
 import DataMaster from './DataMaster';
 import { AttendancePage, JournalPage, SchedulePage } from './Akademik';
+import { AssignmentsPage, MaterialsPage } from './Pembelajaran';
+import { BankSoalPage } from './BankSoal';
+import { ExamsPage } from './Cbt';
 
 function Icon({ path }: { path: string }) {
   return (
@@ -38,14 +41,22 @@ const ICONS = {
 };
 
 const MODUL = [
-  { icon: ICONS.clipboard, judul: 'Tugas & CBT', isi: 'Bank soal termasuk teks Arab, ujian terjadwal, koreksi otomatis, hasil masuk buku nilai.' },
   { icon: ICONS.award, judul: 'Buku Nilai', isi: 'Komponen fleksibel, KKTP per mapel, penanda siswa di bawah KKTP untuk remedial.' },
   { icon: ICONS.file, judul: 'Ekspor RDM', isi: 'Nilai akhir keluar mengikuti template Rapor Digital Madrasah, siap diunggah operator.' },
   { icon: ICONS.moon, judul: 'Program Ramadhan', isi: "Mode Ramadhan, agenda pesantren kilat, jurnal mutaba'ah dengan verifikasi orang tua, rekap dan sertifikat." },
   { icon: ICONS.message, judul: 'Portal Orang Tua', isi: 'Kehadiran, nilai, dan pengumuman anak dalam satu akun — kakak-adik beda unit tetap satu.' },
 ];
 
-type Page = 'dashboard' | 'master' | 'schedule' | 'attendance' | 'journal';
+type Page =
+  | 'dashboard'
+  | 'master'
+  | 'schedule'
+  | 'attendance'
+  | 'journal'
+  | 'materials'
+  | 'assignments'
+  | 'bank'
+  | 'exams';
 
 interface DashboardData {
   institution: { id: string; name: string } | null;
@@ -75,6 +86,7 @@ export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [checking, setChecking] = useState(true);
   const [page, setPage] = useState<Page>('dashboard');
+  const [menuOpen, setMenuOpen] = useState(false);
   const [dashboard, setDashboard] = useState<DashboardData | null>(null);
   const [dashboardError, setDashboardError] = useState('');
   const [unitId, setUnitId] = useState<string | null>(null);
@@ -152,18 +164,71 @@ export default function App() {
     );
   }
 
-  const menu = [
-    { icon: ICONS.dashboard, label: 'Dashboard', page: 'dashboard' as Page, aktif: page === 'dashboard' },
-    { icon: ICONS.users, label: 'Data Master', page: 'master' as Page, aktif: page === 'master' },
-    { icon: ICONS.calendar, label: 'Jadwal', page: 'schedule' as Page, aktif: page === 'schedule' },
-    { icon: ICONS.check, label: 'Absensi', page: 'attendance' as Page, aktif: page === 'attendance' },
-    { icon: ICONS.book, label: 'Jurnal', page: 'journal' as Page, aktif: page === 'journal' },
-    { icon: ICONS.clipboard, label: 'Tugas & CBT', segera: true },
+  const isStaff = [
+    'system_admin',
+    'madrasah_admin',
+    'principal',
+    'vice_curriculum',
+    'teacher',
+  ].includes(user.role);
+  const isTreasurer = user.role === 'treasurer';
+  const menu: Array<{
+    icon: string;
+    label: string;
+    page?: Page;
+    aktif?: boolean;
+    segera?: boolean;
+  }> = [
+    { icon: ICONS.dashboard, label: 'Dashboard', page: 'dashboard', aktif: page === 'dashboard' },
+    ...(isStaff
+      ? [
+          { icon: ICONS.users, label: 'Data Master', page: 'master' as Page, aktif: page === 'master' },
+        ]
+      : []),
+    { icon: ICONS.calendar, label: 'Jadwal', page: 'schedule', aktif: page === 'schedule' },
+    { icon: ICONS.check, label: 'Absensi', page: 'attendance', aktif: page === 'attendance' },
+    ...(isStaff
+      ? [{ icon: ICONS.book, label: 'Jurnal', page: 'journal' as Page, aktif: page === 'journal' }]
+      : []),
+    ...(!isTreasurer
+      ? [
+          { icon: ICONS.book, label: 'Materi', page: 'materials' as Page, aktif: page === 'materials' },
+          { icon: ICONS.clipboard, label: 'Tugas', page: 'assignments' as Page, aktif: page === 'assignments' },
+        ]
+      : []),
+    ...(isStaff
+      ? [{ icon: ICONS.database, label: 'Bank Soal', page: 'bank' as Page, aktif: page === 'bank' }]
+      : []),
+    ...(!isTreasurer
+      ? [{ icon: ICONS.award, label: 'CBT', page: 'exams' as Page, aktif: page === 'exams' }]
+      : []),
     { icon: ICONS.award, label: 'Buku Nilai', segera: true },
     { icon: ICONS.file, label: 'Ekspor RDM', segera: true },
     { icon: ICONS.moon, label: 'Ramadhan', segera: true },
     { icon: ICONS.message, label: 'Orang Tua', segera: true },
   ];
+  const bottomMenu: Array<{ icon: string; label: string; page: Page }> =
+    user.role === 'student' || user.role === 'guardian'
+      ? [
+          { icon: ICONS.dashboard, label: 'Dashboard', page: 'dashboard' },
+          { icon: ICONS.book, label: 'Materi', page: 'materials' },
+          { icon: ICONS.clipboard, label: 'Tugas', page: 'assignments' },
+          { icon: ICONS.award, label: 'CBT', page: 'exams' },
+          { icon: ICONS.check, label: 'Absensi', page: 'attendance' },
+        ]
+      : isTreasurer
+        ? [
+            { icon: ICONS.dashboard, label: 'Dashboard', page: 'dashboard' },
+            { icon: ICONS.calendar, label: 'Jadwal', page: 'schedule' },
+            { icon: ICONS.check, label: 'Absensi', page: 'attendance' },
+          ]
+        : [
+            { icon: ICONS.dashboard, label: 'Dashboard', page: 'dashboard' },
+            { icon: ICONS.clipboard, label: 'Tugas', page: 'assignments' },
+            { icon: ICONS.award, label: 'CBT', page: 'exams' },
+            { icon: ICONS.check, label: 'Absensi', page: 'attendance' },
+            { icon: ICONS.users, label: 'Data', page: 'master' },
+          ];
 
   const stats = dashboard?.stats ?? { students: 0, teachers: 0, classes: 0, subjects: 0 };
   const unit = dashboard?.unit ?? null;
@@ -213,7 +278,15 @@ export default function App() {
                     ? 'Jadwal Pelajaran'
                     : page === 'attendance'
                       ? 'Absensi'
-                      : 'Jurnal Mengajar'}
+                      : page === 'journal'
+                        ? 'Jurnal Mengajar'
+                        : page === 'materials'
+                          ? 'Materi'
+                          : page === 'assignments'
+                            ? 'Tugas'
+                            : page === 'bank'
+                              ? 'Bank Soal'
+                              : 'CBT — Ujian'}
             </strong>
             <span>{dashboard?.institution?.name ?? 'LMS Madrasah'}</span>
           </div>
@@ -256,6 +329,14 @@ export default function App() {
             <AttendancePage user={user} units={dashboard?.units ?? []} initialUnitId={unitId} />
           ) : page === 'journal' ? (
             <JournalPage user={user} units={dashboard?.units ?? []} initialUnitId={unitId} />
+          ) : page === 'materials' ? (
+            <MaterialsPage user={user} units={dashboard?.units ?? []} initialUnitId={unitId} />
+          ) : page === 'assignments' ? (
+            <AssignmentsPage user={user} units={dashboard?.units ?? []} initialUnitId={unitId} />
+          ) : page === 'bank' ? (
+            <BankSoalPage user={user} units={dashboard?.units ?? []} initialUnitId={unitId} />
+          ) : page === 'exams' ? (
+            <ExamsPage user={user} units={dashboard?.units ?? []} initialUnitId={unitId} />
           ) : (
             <>
               <section className="hero">
@@ -420,13 +501,13 @@ export default function App() {
                 <article className="panel">
                   <header>
                     <h2>Alur nilai sampai RDM</h2>
-                    <span className="demo-chip">pratinjau</span>
+                    <span className="demo-chip">sebagian berjalan</span>
                   </header>
                   <ol className="flow">
                     <li><span>1</span><div><strong>Impor data master</strong><small>Excel dari data EMIS operator</small></div></li>
-                    <li><span>2</span><div><strong>Absensi, jurnal, tugas, CBT</strong><small>terisi dari jadwal dan rombel yang sama</small></div></li>
-                    <li><span>3</span><div><strong>Buku nilai</strong><small>komponen fleksibel + KKTP</small></div></li>
-                    <li><span>4</span><div><strong>Ekspor template RDM</strong><small>siap diunggah operator</small></div></li>
+                    <li><span>2</span><div><strong>Absensi, jurnal, materi, tugas, CBT</strong><small>sudah berjalan dari jadwal dan rombel yang sama</small></div></li>
+                    <li><span>3</span><div><strong>Buku nilai</strong><small>pratinjau — komponen fleksibel + KKTP</small></div></li>
+                    <li><span>4</span><div><strong>Ekspor template RDM</strong><small>pratinjau — siap diunggah operator</small></div></li>
                   </ol>
                   <p className="panel-note">
                     PAI dirinci: Al-Qur'an Hadis, Akidah Akhlak, Fikih, SKI, Bahasa Arab.
@@ -457,10 +538,12 @@ export default function App() {
                   <p>
                     Autentikasi, otorisasi per peran, data master, impor
                     Excel/CSV, jadwal pelajaran, absensi (termasuk antrean
-                    offline), dan jurnal mengajar sudah berfungsi dengan data
-                    asli. CBT, buku nilai, ekspor RDM, WhatsApp, dan Program
-                    Ramadhan masih pratinjau — belum dibangun, tidak pura-pura
-                    berfungsi.
+                    offline), jurnal mengajar, materi, tugas dengan penilaian,
+                    bank soal (termasuk teks Arab dan impor Excel/CSV), dan CBT
+                    dengan token, autosave, dan analisis butir sudah berfungsi
+                    dengan data asli. Buku nilai, ekspor RDM, portal orang tua
+                    penuh, WhatsApp, dan Program Ramadhan masih pratinjau —
+                    belum dibangun, tidak pura-pura berfungsi.
                   </p>
                 </div>
               </section>
@@ -477,42 +560,63 @@ export default function App() {
       </div>
 
       <nav className="bottom-nav" aria-label="Navigasi bawah">
+        {bottomMenu.slice(0, 4).map((item) => (
+          <button
+            key={item.page}
+            type="button"
+            className={page === item.page ? 'bottom-link aktif' : 'bottom-link'}
+            aria-current={page === item.page ? 'page' : undefined}
+            onClick={() => setPage(item.page)}
+          >
+            <Icon path={item.icon} /><span>{item.label}</span>
+          </button>
+        ))}
         <button
           type="button"
-          className={page === 'dashboard' ? 'bottom-link aktif' : 'bottom-link'}
-          onClick={() => setPage('dashboard')}
+          className={menuOpen ? 'bottom-link aktif' : 'bottom-link'}
+          aria-haspopup="dialog"
+          onClick={() => setMenuOpen(true)}
         >
-          <Icon path={ICONS.dashboard} /><span>Dashboard</span>
-        </button>
-        <button
-          type="button"
-          className={page === 'schedule' ? 'bottom-link aktif' : 'bottom-link'}
-          onClick={() => setPage('schedule')}
-        >
-          <Icon path={ICONS.calendar} /><span>Jadwal</span>
-        </button>
-        <button
-          type="button"
-          className={page === 'attendance' ? 'bottom-link aktif' : 'bottom-link'}
-          onClick={() => setPage('attendance')}
-        >
-          <Icon path={ICONS.check} /><span>Absensi</span>
-        </button>
-        <button
-          type="button"
-          className={page === 'journal' ? 'bottom-link aktif' : 'bottom-link'}
-          onClick={() => setPage('journal')}
-        >
-          <Icon path={ICONS.book} /><span>Jurnal</span>
-        </button>
-        <button
-          type="button"
-          className={page === 'master' ? 'bottom-link aktif' : 'bottom-link'}
-          onClick={() => setPage('master')}
-        >
-          <Icon path={ICONS.users} /><span>Data</span>
+          <Icon path={ICONS.clipboard} /><span>Menu</span>
         </button>
       </nav>
+
+      {menuOpen && (
+        <div className="dialog-backdrop" role="presentation" onClick={() => setMenuOpen(false)}>
+          <section
+            className="dialog menu-sheet"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Semua menu"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <header>
+              <h3>Semua Menu</h3>
+              <button type="button" className="icon-btn" onClick={() => setMenuOpen(false)} aria-label="Tutup">
+                ×
+              </button>
+            </header>
+            <nav className="menu-sheet-list" aria-label="Semua menu">
+              {menu.map((item) => (
+                <button
+                  key={item.label}
+                  type="button"
+                  className={item.aktif ? 'menu-sheet-link aktif' : 'menu-sheet-link'}
+                  disabled={Boolean(item.segera)}
+                  onClick={() => {
+                    if (item.page) setPage(item.page);
+                    setMenuOpen(false);
+                  }}
+                >
+                  <Icon path={item.icon} />
+                  <span>{item.label}</span>
+                  {item.segera && <span className="soon">segera</span>}
+                </button>
+              ))}
+            </nav>
+          </section>
+        </div>
+      )}
     </div>
   );
 }

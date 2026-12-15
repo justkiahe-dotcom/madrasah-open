@@ -15,7 +15,7 @@
     "test": "npm run test --workspace=@lms-madrasah/server",
     "typecheck": "npm run typecheck --workspaces --if-present"
   },
-  "version": "0.1.0",
+  "version": "0.4.0",
   "workspaces": [
     "apps/*"
   ]

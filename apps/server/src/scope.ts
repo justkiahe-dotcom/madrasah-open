@@ -1,0 +1,355 @@
+import type { CurrentUser } from './auth';
+import type { Db } from './db';
+import { ApiError } from './http';
+import { ADMIN_ROLES, assertUnitVisible, isUuid, visibleUnitIds } from './master';
+
+/*
+ * Cakupan akses bersama untuk materi, tugas, bank soal, dan CBT.
+ *
+ * Aturan pokok (blueprint bagian 4):
+ * - Admin sistem/madrasah: semua dalam cakupan unitnya.
+ * - Kepala madrasah + wakil kurikulum: read-only unitnya.
+ * - Guru: hanya mapel/rombel yang diajar (teaching_assignments atau slot
+ *   jadwal), plus semua mapel rombel perwaliannya (guru kelas MI).
+ * - Siswa: hanya rombelnya; orang tua: hanya rombel anaknya.
+ * - Bendahara: tidak ada akses pembelajaran.
+ */
+
+export async function teacherIdOf(db: Db, user: CurrentUser): Promise<string | null> {
+  if (user.role !== 'teacher') return null;
+  const result = await db.query<{ id: string }>(
+    'SELECT id FROM teachers WHERE user_id = $1',
+    [user.id],
+  );
+  return result.rows[0]?.id ?? null;
+}
+
+export async function requireTeacherId(db: Db, user: CurrentUser): Promise<string> {
+  const teacherId = await teacherIdOf(db, user);
+  if (!teacherId) {
+    throw new ApiError(403, 'forbidden', 'Akun guru belum terhubung ke data guru.');
+  }
+  return teacherId;
+}
+
+export async function studentIdOf(db: Db, user: CurrentUser): Promise<string | null> {
+  if (user.role !== 'student') return null;
+  const result = await db.query<{ id: string }>(
+    'SELECT id FROM students WHERE user_id = $1',
+    [user.id],
+  );
+  return result.rows[0]?.id ?? null;
+}
+
+export async function guardianStudentIds(db: Db, user: CurrentUser): Promise<string[]> {
+  const result = await db.query<{ student_id: string }>(
+    `SELECT sg.student_id FROM student_guardians sg
+     JOIN guardians g ON g.id = sg.guardian_id WHERE g.user_id = $1`,
+    [user.id],
+  );
+  return result.rows.map((row) => row.student_id);
+}
+
+export interface StudentClassRow {
+  student_id: string;
+  class_id: string;
+  unit_id: string;
+  unit_level: string;
+  grade_level: number;
+}
+
+/** Rombel aktif untuk sekumpulan siswa. */
+export async function activeClassesOfStudents(
+  db: Db,
+  studentIds: string[],
+): Promise<StudentClassRow[]> {
+  if (studentIds.length === 0) return [];
+  const result = await db.query<StudentClassRow>(
+    `SELECT cs.student_id, cs.class_id, c.unit_id, u.level AS unit_level,
+            c.grade_level
+     FROM class_students cs
+     JOIN classes c ON c.id = cs.class_id
+     JOIN units u ON u.id = c.unit_id
+     WHERE cs.student_id = ANY($1::uuid[]) AND cs.status = 'active'`,
+    [studentIds],
+  );
+  return result.rows;
+}
+
+/** Siswa-siswa yang terhubung ke akun ini: dirinya (siswa) atau anaknya. */
+export async function linkedStudentIds(db: Db, user: CurrentUser): Promise<string[]> {
+  if (user.role === 'student') {
+    const id = await studentIdOf(db, user);
+    return id ? [id] : [];
+  }
+  if (user.role === 'guardian') return guardianStudentIds(db, user);
+  return [];
+}
+
+export interface ClassRow {
+  id: string;
+  unit_id: string;
+  unit_level: string;
+  grade_level: number;
+  academic_year_id: string;
+  name: string;
+  homeroom_teacher_id: string | null;
+}
+
+export async function classOrThrow(db: Db, classId: string): Promise<ClassRow> {
+  if (!isUuid(classId)) throw new ApiError(404, 'not_found', 'Rombel tidak ditemukan.');
+  const result = await db.query<ClassRow>(
+    `SELECT c.id, c.unit_id, u.level AS unit_level, c.grade_level,
+            c.academic_year_id, c.name, c.homeroom_teacher_id
+     FROM classes c JOIN units u ON u.id = c.unit_id WHERE c.id = $1`,
+    [classId],
+  );
+  if (!result.rows[0]) throw new ApiError(404, 'not_found', 'Rombel tidak ditemukan.');
+  return result.rows[0];
+}
+
+export interface SubjectRow {
+  id: string;
+  institution_id: string;
+  code: string;
+  name: string;
+  category: string;
+  levels: string[];
+}
+
+export async function subjectOrThrow(db: Db, subjectId: string): Promise<SubjectRow> {
+  if (!isUuid(subjectId)) {
+    throw new ApiError(404, 'not_found', 'Mata pelajaran tidak ditemukan.');
+  }
+  const result = await db.query<SubjectRow>(
+    `SELECT id, institution_id, code, name, category, levels
+     FROM subjects WHERE id = $1 AND is_active`,
+    [subjectId],
+  );
+  if (!result.rows[0]) {
+    throw new ApiError(404, 'not_found', 'Mata pelajaran tidak ditemukan.');
+  }
+  return result.rows[0];
+}
+
+export interface UnitRow {
+  id: string;
+  institution_id: string;
+  level: string;
+  name: string;
+}
+
+export async function unitOrThrow(db: Db, unitId: string): Promise<UnitRow> {
+  if (!isUuid(unitId)) throw new ApiError(404, 'not_found', 'Unit tidak ditemukan.');
+  const result = await db.query<UnitRow>(
+    'SELECT id, institution_id, level, name FROM units WHERE id = $1',
+    [unitId],
+  );
+  if (!result.rows[0]) throw new ApiError(404, 'not_found', 'Unit tidak ditemukan.');
+  return result.rows[0];
+}
+
+/** Guru mengajar mapel ini di rombel ini, atau wali kelas rombel ini. */
+export async function teacherTeachesClassSubject(
+  db: Db,
+  teacherId: string,
+  classId: string,
+  subjectId: string,
+): Promise<boolean> {
+  const result = await db.query(
+    `SELECT 1 FROM classes WHERE id = $1 AND homeroom_teacher_id = $2
+     UNION
+     SELECT 1 FROM teaching_assignments
+      WHERE class_id = $1 AND subject_id = $3 AND teacher_id = $2
+     UNION
+     SELECT 1 FROM schedule_slots
+      WHERE class_id = $1 AND subject_id = $3 AND teacher_id = $2`,
+    [classId, teacherId, subjectId],
+  );
+  return result.rows.length > 0;
+}
+
+/** Guru terhubung ke unit ini (penugasan unit, wali, atau mengajar di sana). */
+export async function teacherInUnit(
+  db: Db,
+  teacherId: string,
+  unitId: string,
+): Promise<boolean> {
+  const result = await db.query(
+    `SELECT 1 FROM teacher_units WHERE teacher_id = $1 AND unit_id = $2
+     UNION
+     SELECT 1 FROM classes WHERE unit_id = $2 AND homeroom_teacher_id = $1
+     UNION
+     SELECT 1 FROM teaching_assignments ta
+       JOIN classes c ON c.id = ta.class_id
+      WHERE ta.teacher_id = $1 AND c.unit_id = $2
+     UNION
+     SELECT 1 FROM schedule_slots WHERE teacher_id = $1 AND unit_id = $2`,
+    [teacherId, unitId],
+  );
+  return result.rows.length > 0;
+}
+
+/** Guru mengajar mapel ini di unit ini (untuk materi tingkat/unit). */
+export async function teacherTeachesSubjectInUnit(
+  db: Db,
+  teacherId: string,
+  unitId: string,
+  subjectId: string,
+): Promise<boolean> {
+  const result = await db.query(
+    `SELECT 1 FROM teaching_assignments ta
+       JOIN classes c ON c.id = ta.class_id
+      WHERE ta.teacher_id = $1 AND ta.subject_id = $3 AND c.unit_id = $2
+     UNION
+     SELECT 1 FROM schedule_slots
+      WHERE teacher_id = $1 AND unit_id = $2 AND subject_id = $3
+     UNION
+     -- Wali kelas (guru kelas MI) mengampu semua mapel rombelnya di unit ini.
+     SELECT 1 FROM classes WHERE unit_id = $2 AND homeroom_teacher_id = $1`,
+    [teacherId, unitId, subjectId],
+  );
+  return result.rows.length > 0;
+}
+
+export function isAdmin(user: CurrentUser): boolean {
+  return ADMIN_ROLES.includes(user.role);
+}
+
+export function isReadOnlyStaff(user: CurrentUser): boolean {
+  return user.role === 'principal' || user.role === 'vice_curriculum';
+}
+
+/** Admin/kepala/waka hanya dalam unit yang terlihat olehnya. */
+export async function assertStaffUnitVisible(
+  db: Db,
+  user: CurrentUser,
+  unitId: string,
+): Promise<void> {
+  assertUnitVisible(await visibleUnitIds(db, user), unitId);
+}
+
+/**
+ * Boleh menulis konten pembelajaran untuk (unit, mapel, rombel?) ini?
+ * Admin: ya dalam cakupannya. Guru: mapel/rombel yang diajar; tanpa rombel
+ * (materi tingkat/unit) cukup mengajar mapel itu di unit tersebut.
+ * Mengembalikan teacherId guru (null untuk admin).
+ */
+export async function assertCanWriteTeaching(
+  db: Db,
+  user: CurrentUser,
+  scope: { unitId: string; subjectId: string; classId?: string | null },
+): Promise<string | null> {
+  if (isAdmin(user)) {
+    await assertStaffUnitVisible(db, user, scope.unitId);
+    return null;
+  }
+  if (user.role !== 'teacher') {
+    throw new ApiError(
+      403,
+      'forbidden',
+      user.role === 'principal' || user.role === 'vice_curriculum'
+        ? 'Peran Anda hanya bisa melihat (read-only).'
+        : 'Peran Anda tidak diizinkan membuat konten pembelajaran.',
+    );
+  }
+  const teacherId = await requireTeacherId(db, user);
+  const allowed = scope.classId
+    ? await teacherTeachesClassSubject(db, teacherId, scope.classId, scope.subjectId)
+    : await teacherTeachesSubjectInUnit(db, teacherId, scope.unitId, scope.subjectId);
+  if (!allowed) {
+    throw new ApiError(
+      403,
+      'forbidden',
+      'Anda hanya bisa membuat konten untuk mata pelajaran dan rombel yang Anda ajar.',
+    );
+  }
+  return teacherId;
+}
+
+/**
+ * Boleh membaca konten yang ditujukan ke (unit, gradeLevel?, classId?).
+ * Dipakai materi; tugas/ujian memakai rombelnya masing-masing.
+ * published=false (draf) hanya untuk penulis/admin.
+ */
+export async function assertCanReadTargeted(
+  db: Db,
+  user: CurrentUser,
+  target: {
+    unitId: string;
+    classId: string | null;
+    gradeLevel: number | null;
+    subjectId: string;
+    teacherId: string | null;
+    createdBy: string | null;
+    status: string;
+  },
+): Promise<void> {
+  const isOwner =
+    target.createdBy === user.id ||
+    (user.role === 'teacher' &&
+      target.teacherId !== null &&
+      target.teacherId === (await teacherIdOf(db, user)));
+  if (isAdmin(user) || isReadOnlyStaff(user)) {
+    await assertStaffUnitVisible(db, user, target.unitId);
+    return;
+  }
+  if (user.role === 'teacher') {
+    if (isOwner) return;
+    if (target.status !== 'published') {
+      throw new ApiError(403, 'forbidden', 'Draf ini milik guru lain.');
+    }
+    const teacherId = await requireTeacherId(db, user);
+    // Materi terbit dibagikan antar-guru dalam satu unit (kolaborasi);
+    // draf tetap hanya penulisnya. Menulis tetap dibatasi mapel/rombel ajar.
+    if (await teacherInUnit(db, teacherId, target.unitId)) return;
+    throw new ApiError(403, 'forbidden', 'Konten ini di luar unit yang Anda ajar.');
+  }
+  if (user.role === 'student' || user.role === 'guardian') {
+    if (target.status !== 'published') {
+      throw new ApiError(403, 'forbidden', 'Konten ini belum diterbitkan.');
+    }
+    const classes = await activeClassesOfStudents(db, await linkedStudentIds(db, user));
+    const match = classes.some(
+      (row) =>
+        row.unit_id === target.unitId &&
+        (target.classId
+          ? row.class_id === target.classId
+          : target.gradeLevel === null || row.grade_level === target.gradeLevel),
+    );
+    if (match) return;
+    throw new ApiError(
+      403,
+      'forbidden',
+      user.role === 'student'
+        ? 'Konten ini bukan untuk rombel Anda.'
+        : 'Konten ini bukan untuk rombel anak Anda.',
+    );
+  }
+  throw new ApiError(403, 'forbidden', 'Peran Anda tidak diizinkan melihat konten ini.');
+}
+
+/** Penulis konten (guru pemilik) atau admin boleh mengubah/menghapus. */
+export async function assertCanModifyOwned(
+  db: Db,
+  user: CurrentUser,
+  owned: { unitId: string; teacherId: string | null; createdBy: string | null },
+  label: string,
+): Promise<void> {
+  if (isAdmin(user)) {
+    await assertStaffUnitVisible(db, user, owned.unitId);
+    return;
+  }
+  if (user.role === 'teacher') {
+    const teacherId = await requireTeacherId(db, user);
+    if (owned.createdBy === user.id || owned.teacherId === teacherId) return;
+    throw new ApiError(403, 'forbidden', `${label} ini milik guru lain.`);
+  }
+  throw new ApiError(
+    403,
+    'forbidden',
+    user.role === 'principal' || user.role === 'vice_curriculum'
+      ? 'Peran Anda hanya bisa melihat (read-only).'
+      : `Peran Anda tidak diizinkan mengubah ${label.toLowerCase()} ini.`,
+  );
+}

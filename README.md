@@ -33,8 +33,10 @@ menyimpan kredensial operator EMIS dan tidak melakukan scraping.
 ## Status proyek — jujur apa adanya
 
 Fondasi + **autentikasi, otorisasi, data master, jadwal pelajaran, absensi,
-dan jurnal mengajar sudah berfungsi**.
-Belum bisa dipakai untuk kegiatan belajar harian madrasah sungguhan.
+jurnal mengajar, materi, tugas, bank soal, dan CBT sudah berfungsi di server
+dan di halaman web** (API teruji; halaman web materi/tugas/bank soal/CBT
+termasuk ruang ujian siswa sudah terpasang). Buku nilai dan ekspor RDM belum
+ada, jadi nilai belum mengalir sampai rapor.
 
 Sudah ada:
 
@@ -82,6 +84,39 @@ Sudah ada:
   per guru+slot+tanggal, terkunci untuk guru setelah 7 hari (admin tetap bisa
   mengoreksi), rekap keterisian per guru untuk supervisi kepala/waka, dan
   ekspor Excel/CSV.
+- **Materi** per mapel/rombel (atau semua rombel satu tingkat, atau satu
+  unit): berkas PDF/gambar/dokumen, tautan, atau teks; draf vs terbit. Guru
+  menulis untuk mapel/rombel yang diajar, siswa/orang tua membaca materi
+  rombelnya, kepala/waka read-only. Halaman web: kartu lega dengan filter
+  mapel/rombel/unit, ukuran berkas tampil sebelum unduh (hemat kuota),
+  unggahan dengan indikator progres.
+- **Tugas** per rombel (bisa dibuat untuk beberapa rombel sekaligus) dengan
+  lampiran, tenggat, dan tanda terlambat otomatis: siswa mengumpulkan
+  teks/file/foto dari HP dan boleh revisi, orang tua boleh membantu
+  mengumpulkan atas nama anak MI (ditandai jelas), guru memberi nilai +
+  umpan balik individual/massal dari layar pengumpulan semua siswa rombel,
+  nilai siap mengalir ke buku nilai.
+- **Bank soal** per mapel + jenjang (pribadi guru atau bersama unit): pilihan
+  ganda, PG kompleks, benar-salah, menjodohkan, isian singkat, essay; teks
+  Arab RTL, gambar soal, impor/ekspor Excel/CSV dengan template dan
+  pratinjau baris gagal. Editor web per tipe soal dengan pratinjau tampilan
+  siswa. Rumus LaTeX dasar `$...$` dirender sederhana (pangkat, indeks,
+  pecahan/akar sederhana, simbol umum) tanpa library berat — rumus kompleks
+  tampil apa adanya. Soal yang sudah dipakai ujian terkunci dan bisa
+  diduplikat. Impor Word (.docx) **belum** ada.
+- **CBT**: ujian terjadwal multi-rombel, soal dipilih manual/acak dari bank
+  lalu di-snapshot, token masuk tampil besar untuk dibagikan guru, durasi +
+  jendela waktu, acak soal/pilihan per siswa, ruang ujian siswa dengan
+  navigasi nomor, penanda ragu-ragu, timer terkoreksi jam server, autosave
+  berindikator jujur, lanjut setelah refresh/putus, koreksi otomatis soal
+  objektif (PG kompleks dan menjodohkan berskor parsial), essay dinilai
+  guru, kebijakan tampil hasil, analisis butir persen benar, rekap + ekspor
+  Excel/CSV, reset sesi, dan catatan keluar tab untuk guru.
+- **Unggahan berkas** multipart dengan batas ukuran (`MAX_UPLOAD_MB`, bawaan
+  20 MB), validasi tipe + isi berkas, disimpan bernama acak di `DATA_DIR`
+  (volume `/data` di Docker) dan hanya bisa diunduh lewat endpoint
+  terautorisasi — folder unggahan tidak disajikan publik. Kontrak API
+  lengkap: [docs/api-pembelajaran.md](docs/api-pembelajaran.md).
 - Dashboard modern berbahasa Indonesia dengan **angka asli dari database**
   termasuk kehadiran dan jurnal terisi hari ini,
   per unit MI/MTs/MA, mode gelap/terang, responsif HP (navigasi bawah, tabel
@@ -96,10 +131,10 @@ Sudah ada:
 
 Belum ada (langkah berikutnya, urut):
 
-1. Materi/tugas, bank soal dan CBT.
-2. Buku nilai dan ekspor template RDM.
-3. Portal orang tua dan notifikasi WhatsApp.
-4. Program Ramadhan (mode Ramadhan, pesantren kilat, jurnal mutaba'ah).
+1. Buku nilai dan ekspor template RDM.
+2. Portal orang tua penuh dan notifikasi WhatsApp.
+3. Program Ramadhan (mode Ramadhan, pesantren kilat, jurnal mutaba'ah).
+4. Impor soal dari Word (.docx).
 5. Update dan backup dari dalam aplikasi.
 
 Modul yang belum dibangun ditandai **pratinjau/segera** di tampilan — bukan

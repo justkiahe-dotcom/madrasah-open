@@ -135,3 +135,128 @@ INSERT INTO schedule_slots
     ('a0000000-0000-4000-8000-000000000024', '20000000-0000-4000-8000-000000000003', '30000000-0000-4000-8000-000000000001', '31000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-000000000003', '50000000-0000-4000-8000-000000000005', '60000000-0000-4000-8000-000000000003', 4, 2, '07:45', '08:30', 'Ruang 10A'),
     ('a0000000-0000-4000-8000-000000000025', '20000000-0000-4000-8000-000000000003', '30000000-0000-4000-8000-000000000001', '31000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-000000000003', '50000000-0000-4000-8000-000000000001', '60000000-0000-4000-8000-000000000003', 5, 1, '07:00', '07:45', 'Ruang 10A')
 ON CONFLICT (id) DO NOTHING;
+
+-- Materi, tugas, bank soal, dan ujian contoh (fiktif) agar menu pembelajaran
+-- langsung hidup saat demo. Guru: Siti (MI), Ahmad (MTs), Fatimah (MTs+MA).
+INSERT INTO materials
+    (id, institution_id, unit_id, subject_id, class_id, grade_level, teacher_id,
+     created_by, title, description, kind, body, url, status) VALUES
+    ('b0000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000001',
+     '20000000-0000-4000-8000-000000000001', '50000000-0000-4000-8000-000000000003',
+     '70000000-0000-4000-8000-000000000001', NULL, '60000000-0000-4000-8000-000000000001',
+     '40000000-0000-4000-8000-000000000001',
+     'Mengenal Rukun Islam (Contoh)', 'Materi contoh fiktif untuk rombel 1A.', 'text',
+     'Rukun Islam ada lima: syahadat, shalat, zakat, puasa, dan haji bagi yang mampu.',
+     NULL, 'published'),
+    ('b0000000-0000-4000-8000-000000000002', '10000000-0000-4000-8000-000000000001',
+     '20000000-0000-4000-8000-000000000002', '50000000-0000-4000-8000-000000000005',
+     NULL, 7, '60000000-0000-4000-8000-000000000003',
+     '40000000-0000-4000-8000-000000000001',
+     'Video Kosakata Bahasa Arab (Contoh)', 'Untuk semua rombel kelas 7 MTs.', 'link',
+     NULL, 'https://example.invalid/video-kosakata', 'published'),
+    ('b0000000-0000-4000-8000-000000000003', '10000000-0000-4000-8000-000000000001',
+     '20000000-0000-4000-8000-000000000003', '50000000-0000-4000-8000-000000000005',
+     NULL, NULL, '60000000-0000-4000-8000-000000000003',
+     '40000000-0000-4000-8000-000000000001',
+     'Pengantar Nahwu (Contoh)', 'Untuk seluruh unit MA.', 'text',
+     'Nahwu mempelajari kedudukan kata dalam kalimat bahasa Arab.',
+     NULL, 'published')
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO assignments
+    (id, institution_id, unit_id, subject_id, class_id, teacher_id, created_by,
+     title, instructions, due_at, allow_late, max_score, status) VALUES
+    ('b0000000-0000-4000-8000-000000000011', '10000000-0000-4000-8000-000000000001',
+     '20000000-0000-4000-8000-000000000001', '50000000-0000-4000-8000-000000000003',
+     '70000000-0000-4000-8000-000000000001', '60000000-0000-4000-8000-000000000001',
+     '40000000-0000-4000-8000-000000000001',
+     'Hafalan Rukun Islam (Contoh)', 'Tuliskan lima rukun Islam, boleh dibantu orang tua.',
+     '2027-06-10T23:59:00+07:00', TRUE, 100, 'published'),
+    ('b0000000-0000-4000-8000-000000000012', '10000000-0000-4000-8000-000000000001',
+     '20000000-0000-4000-8000-000000000002', '50000000-0000-4000-8000-000000000007',
+     '70000000-0000-4000-8000-000000000002', '60000000-0000-4000-8000-000000000002',
+     '40000000-0000-4000-8000-000000000001',
+     'Latihan Bilangan Bulat (Contoh)', 'Kerjakan soal 1-10 lalu foto hasilnya.',
+     '2027-06-12T23:59:00+07:00', TRUE, 100, 'published')
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO question_banks
+    (id, institution_id, unit_id, subject_id, level, name, description,
+     visibility, owner_teacher_id, created_by) VALUES
+    ('c0000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000001',
+     '20000000-0000-4000-8000-000000000002', '50000000-0000-4000-8000-000000000003',
+     'MTs', 'Bank Fikih MTs (Contoh)', 'Bank bersama unit MTs, data fiktif.',
+     'unit', '60000000-0000-4000-8000-000000000002', '40000000-0000-4000-8000-000000000001'),
+    ('c0000000-0000-4000-8000-000000000002', '10000000-0000-4000-8000-000000000001',
+     '20000000-0000-4000-8000-000000000002', '50000000-0000-4000-8000-000000000007',
+     'MTs', 'Bank Matematika MTs (Contoh)', 'Bank bersama unit MTs, data fiktif.',
+     'unit', '60000000-0000-4000-8000-000000000002', '40000000-0000-4000-8000-000000000001')
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO questions
+    (id, bank_id, type, stem, options, correct_answer, explanation, difficulty, points, created_by) VALUES
+    ('d0000000-0000-4000-8000-000000000001', 'c0000000-0000-4000-8000-000000000001',
+     'multiple_choice',
+     'مَا هُوَ أَوَّلُ أَرْكَانِ الْإِسْلَامِ؟ (Apa rukun Islam yang pertama?)',
+     '[{"id":"A","text":"الشَّهَادَةُ (Syahadat)"},{"id":"B","text":"الصَّلَاةُ (Shalat)"},{"id":"C","text":"الزَّكَاةُ (Zakat)"},{"id":"D","text":"الصَّوْمُ (Puasa)"}]'::jsonb,
+     '{"optionId":"A"}'::jsonb, 'Rukun Islam pertama adalah syahadat.', 'mudah', 1,
+     '40000000-0000-4000-8000-000000000001'),
+    ('d0000000-0000-4000-8000-000000000002', 'c0000000-0000-4000-8000-000000000001',
+     'multiple_response', 'Yang termasuk rukun wudhu adalah …',
+     '[{"id":"A","text":"Membasuh wajah"},{"id":"B","text":"Membasuh telinga"},{"id":"C","text":"Membasuh kedua tangan"},{"id":"D","text":"Berkumur"}]'::jsonb,
+     '{"optionIds":["A","C"]}'::jsonb, 'Membasuh telinga dan berkumur adalah sunnah wudhu.', 'sedang', 2,
+     '40000000-0000-4000-8000-000000000001'),
+    ('d0000000-0000-4000-8000-000000000003', 'c0000000-0000-4000-8000-000000000001',
+     'true_false', 'Puasa Ramadhan hukumnya wajib bagi Muslim yang mampu.',
+     '[{"id":"true","text":"Benar"},{"id":"false","text":"Salah"}]'::jsonb,
+     '{"value":true}'::jsonb, NULL, 'mudah', 1,
+     '40000000-0000-4000-8000-000000000001'),
+    ('d0000000-0000-4000-8000-000000000004', 'c0000000-0000-4000-8000-000000000001',
+     'matching', 'Jodohkan istilah berikut dengan artinya.',
+     '{"left":[{"id":"L1","text":"Shalat"},{"id":"L2","text":"Zakat"},{"id":"L3","text":"Haji"}],"right":[{"id":"R3","text":"Ibadah ke Baitullah"},{"id":"R2","text":"Mengeluarkan sebagian harta"},{"id":"R1","text":"Ibadah wajib lima waktu"}]}'::jsonb,
+     '{"pairs":{"L1":"R1","L2":"R2","L3":"R3"}}'::jsonb, NULL, 'sedang', 3,
+     '40000000-0000-4000-8000-000000000001'),
+    ('d0000000-0000-4000-8000-000000000005', 'c0000000-0000-4000-8000-000000000001',
+     'short_answer', 'Shalat wajib dalam sehari semalam ada … waktu.',
+     '[]'::jsonb, '{"answers":["lima","5"]}'::jsonb, NULL, 'mudah', 1,
+     '40000000-0000-4000-8000-000000000001'),
+    ('d0000000-0000-4000-8000-000000000006', 'c0000000-0000-4000-8000-000000000001',
+     'essay', 'Jelaskan hikmah puasa Ramadhan bagi kehidupan sehari-hari.',
+     '[]'::jsonb, NULL, NULL, 'sedang', 5,
+     '40000000-0000-4000-8000-000000000001'),
+    ('d0000000-0000-4000-8000-000000000011', 'c0000000-0000-4000-8000-000000000002',
+     'multiple_choice', 'Hasil dari (-7) + 12 adalah …',
+     '[{"id":"A","text":"-5"},{"id":"B","text":"5"},{"id":"C","text":"19"},{"id":"D","text":"-19"}]'::jsonb,
+     '{"optionId":"B"}'::jsonb, NULL, 'mudah', 1,
+     '40000000-0000-4000-8000-000000000001'),
+    ('d0000000-0000-4000-8000-000000000012', 'c0000000-0000-4000-8000-000000000002',
+     'short_answer', 'Hasil dari 15 x 4 adalah …',
+     '[]'::jsonb, '{"answers":["60"]}'::jsonb, NULL, 'mudah', 1,
+     '40000000-0000-4000-8000-000000000001')
+ON CONFLICT (id) DO NOTHING;
+
+-- Ujian contoh masih draf: guru menerbitkannya untuk mendapat token.
+INSERT INTO exams
+    (id, institution_id, unit_id, subject_id, teacher_id, created_by, title,
+     description, status, starts_at, ends_at, duration_minutes,
+     shuffle_questions, shuffle_options, show_result) VALUES
+    ('e0000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000001',
+     '20000000-0000-4000-8000-000000000002', '50000000-0000-4000-8000-000000000003',
+     '60000000-0000-4000-8000-000000000002', '40000000-0000-4000-8000-000000000001',
+     'Latihan Fikih MTs (Contoh)', 'Ujian contoh fiktif, masih draf.', 'draft',
+     '2027-06-01T07:00:00+07:00', '2027-06-01T12:00:00+07:00', 30, TRUE, TRUE, 'immediate')
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO exam_classes (exam_id, class_id) VALUES
+    ('e0000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-000000000002')
+ON CONFLICT (exam_id, class_id) DO NOTHING;
+
+INSERT INTO exam_questions
+    (exam_id, question_id, position, type, stem, options, correct_answer,
+     explanation, points, image_file_id)
+SELECT 'e0000000-0000-4000-8000-000000000001', q.id,
+       row_number() OVER (ORDER BY q.id), q.type, q.stem, q.options,
+       q.correct_answer, q.explanation, q.points, q.image_file_id
+FROM questions q
+WHERE q.bank_id = 'c0000000-0000-4000-8000-000000000001'
+ON CONFLICT (exam_id, position) DO NOTHING;

@@ -78,3 +78,57 @@ export async function downloadFile(path: string): Promise<void> {
   anchor.click();
   URL.revokeObjectURL(url);
 }
+
+/** Unggah multipart dengan progres nyata (XMLHttpRequest). */
+export function uploadWithProgress<T>(
+  path: string,
+  method: string,
+  form: FormData,
+  onProgress?: (percent: number) => void,
+): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open(method, path);
+    xhr.withCredentials = true;
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable && onProgress) {
+        onProgress(Math.round((event.loaded / event.total) * 100));
+      }
+    };
+    xhr.onload = () => {
+      let body: unknown = null;
+      try {
+        body = JSON.parse(xhr.responseText);
+      } catch {
+        body = null;
+      }
+      if (xhr.status >= 200 && xhr.status < 300) {
+        resolve(body as T);
+        return;
+      }
+      const error = (body as { error?: { code?: string; message?: string } } | null)?.error;
+      reject(
+        new ApiClientError(
+          xhr.status,
+          error?.code ?? 'unknown',
+          error?.message ?? 'Unggahan gagal. Coba lagi.',
+        ),
+      );
+    };
+    xhr.onerror = () =>
+      reject(new ApiClientError(0, 'network', 'Tidak bisa terhubung ke server. Periksa koneksi lalu coba lagi.'));
+    xhr.send(form);
+  });
+}
+
+/** Kirim berkas mentah sebagai body (impor bank soal CSV/XLSX). */
+export async function apiRawFile<T>(path: string, file: File): Promise<T> {
+  const res = await fetch(path, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': file.type || 'application/octet-stream' },
+    body: file,
+  });
+  if (!res.ok) return parseError(res);
+  return (await res.json()) as T;
+}
