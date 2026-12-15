@@ -645,7 +645,7 @@ test('notify agenda mengantre WhatsApp kind ramadhan anti-duplikat', async () =>
   ));
 });
 
-test('ubah/hapus program dan versi aplikasi 0.9.0', async () => {
+test('ubah/hapus program dan versi aplikasi 1.0.0', async () => {
   const updated = await api(
     `/api/ramadhan/programs/${state.programId}`,
     jsonOptions('PUT', { status: 'closed', hijriOffset: 1 }, cookies.admin),
@@ -667,5 +667,5 @@ test('ubah/hapus program dan versi aplikasi 0.9.0', async () => {
   assert.equal(deleted.res.status, 200);
 
   const info = await get('/api/info');
-  assert.equal(info.body.version, '0.9.0');
+  assert.equal(info.body.version, '1.0.0');
 });

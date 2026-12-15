@@ -349,7 +349,7 @@ export function EksporRdmPage({
         })),
       });
       setMappingSaved(true);
-      setNotice('Pemetaan kolom tersimpan untuk unit, semester aktif, dan mapel ini.');
+      setNotice('Pemetaan kolom tersimpan untuk unit, semester terpilih, dan mapel ini.');
       setStep(5);
       await loadPreview();
     } catch (err) {

@@ -17,6 +17,7 @@ import {
   type SubjectRow,
 } from './scope';
 import { notifyGradePublished, safeNotify } from './notifications';
+import { resolveSemester } from './semester';
 
 /*
  * Buku nilai per rombel + mata pelajaran + semester.
@@ -438,14 +439,34 @@ export interface RosterStudent {
   nis: string | null;
 }
 
-export async function loadRoster(db: Db, classId: string): Promise<RosterStudent[]> {
+export async function loadRoster(
+  db: Db,
+  classId: string,
+  semesterId?: string | null,
+): Promise<RosterStudent[]> {
+  // Anggota aktif selalu tampil. Untuk semester tertentu, anggota yang
+  // sudah moved/lulus setelahnya tetapi punya nilai di semester itu juga
+  // tampil, agar buku nilai/leger semester lampau tidak kosong setelah
+  // promosi. Siswa pindah tanpa nilai semester itu tidak ikut.
   const result = await db.query(
     `SELECT st.id AS "studentId", st.full_name AS "studentName",
             st.nisn, st.nis
      FROM class_students cs JOIN students st ON st.id = cs.student_id
-     WHERE cs.class_id = $1 AND cs.status = 'active' AND st.status = 'active'
+     WHERE cs.class_id = $1
+       AND (
+         (cs.status = 'active' AND st.status = 'active')
+         OR ($2::uuid IS NOT NULL AND (
+           EXISTS (SELECT 1 FROM final_grades fg
+                   WHERE fg.class_id = $1 AND fg.semester_id = $2::uuid
+                     AND fg.student_id = st.id)
+           OR EXISTS (SELECT 1 FROM grade_entries ge
+                      JOIN grade_components gc ON gc.id = ge.component_id
+                      WHERE gc.class_id = $1 AND gc.semester_id = $2::uuid
+                        AND ge.student_id = st.id)
+         ))
+       )
      ORDER BY st.full_name`,
-    [classId],
+    [classId, semesterId ?? null],
   );
   return result.rows as unknown as RosterStudent[];
 }
@@ -503,7 +524,7 @@ export interface Gradebook {
 export async function computeGradebook(db: Db, scope: GradeScope): Promise<Gradebook> {
   const settings = await loadSettings(db, scope);
   const components = await loadComponents(db, scope);
-  const roster = await loadRoster(db, scope.classRow.id);
+  const roster = await loadRoster(db, scope.classRow.id, scope.semesterId);
   const componentIds = components.map((component) => component.id);
 
   const entryRows = componentIds.length
@@ -1752,7 +1773,7 @@ async function buildGradeImport(
   if (records.length > 2000) {
     throw new ApiError(400, 'invalid_file', 'Maksimal 2.000 baris per impor. Pecah berkasnya.');
   }
-  const roster = await loadRoster(db, scope.classRow.id);
+  const roster = await loadRoster(db, scope.classRow.id, scope.semesterId);
   const byNisn = new Map(roster.filter((s) => s.nisn).map((s) => [s.nisn as string, s]));
   const byNis = new Map(roster.filter((s) => s.nis).map((s) => [s.nis as string, s]));
   const byName = new Map<string, RosterStudent[]>();
@@ -1993,7 +2014,7 @@ export async function getLeger(db: Db, user: CurrentUser, url: URL) {
     db, user, classId, url.searchParams.get('semesterId'),
   );
   const subjects = await subjectsForClass(db, classId, classScope.semesterId);
-  const roster = await loadRoster(db, classId);
+  const roster = await loadRoster(db, classId, classScope.semesterId);
   const byStudent = new Map(roster.map((student) => [student.studentId, {
     ...student,
     subjects: {} as Record<string, Record<string, unknown>>,
@@ -2060,22 +2081,50 @@ export async function getLeger(db: Db, user: CurrentUser, url: URL) {
   };
 }
 
-async function studentClassRow(db: Db, studentId: string) {
+async function studentClassRow(
+  db: Db,
+  studentId: string,
+  semesterIdInput?: unknown,
+) {
   if (!isUuid(studentId)) {
     throw new ApiError(404, 'not_found', 'Siswa tidak ditemukan.');
   }
+  // Dengan semesterId, rombel siswa pada tahun ajaran semester itu yang
+  // dipakai (termasuk keanggotaan moved setelah promosi), bukan rombel
+  // aktif sekarang. Semester tidak dikenal tetap ditolak resolveSemesterId
+  // di buildStudentRecap; di sini cukup dicocokkan tahun ajarannya.
+  const semesterId = nullableStr(semesterIdInput);
   const result = await db.query(
     `SELECT st.id AS "studentId", st.full_name AS "studentName", st.nisn, st.nis,
             st.unit_id AS "unitId", cs.class_id AS "classId"
      FROM students st
      LEFT JOIN class_students cs
-       ON cs.student_id = st.id AND cs.status = 'active'
+       ON cs.student_id = st.id
+      AND ($2::uuid IS NULL AND cs.status = 'active'
+           OR $2::uuid IS NOT NULL AND cs.class_id IN (
+             SELECT c.id FROM classes c
+             JOIN semesters sem ON sem.academic_year_id = c.academic_year_id
+             WHERE sem.id = $2::uuid))
      WHERE st.id = $1
      ORDER BY cs.joined_at DESC LIMIT 1`,
-    [studentId],
+    [studentId, semesterId && isUuid(semesterId) ? semesterId : null],
   );
   if (!result.rows[0]) throw new ApiError(404, 'not_found', 'Siswa tidak ditemukan.');
-  return result.rows[0] as Record<string, unknown>;
+  const row = result.rows[0] as Record<string, unknown>;
+  // semesterId tidak valid: jangan diam-diam memakai rombel aktif.
+  if (semesterId && !isUuid(semesterId)) {
+    throw new ApiError(404, 'not_found', 'Semester tidak ditemukan.');
+  }
+  if (semesterId && !row.classId) {
+    const semester = await db.query(
+      'SELECT id FROM semesters WHERE id = $1',
+      [semesterId],
+    );
+    if (!semester.rows[0]) {
+      throw new ApiError(404, 'not_found', 'Semester tidak ditemukan.');
+    }
+  }
+  return row;
 }
 
 /**
@@ -2170,8 +2219,9 @@ export async function getStudentRecap(
   if (user.role === 'treasurer') {
     throw new ApiError(403, 'forbidden', 'Bendahara tidak memiliki akses buku nilai.');
   }
-  const student = await studentClassRow(db, studentId);
   const semesterId = url.searchParams.get('semesterId');
+  if (semesterId) await resolveSemester(db, user, semesterId);
+  const student = await studentClassRow(db, studentId, semesterId);
   if (user.role === 'student' || user.role === 'guardian') {
     const linked = await linkedStudentIds(db, user);
     if (!linked.includes(studentId)) {
@@ -2222,10 +2272,11 @@ export async function getMyGrades(db: Db, user: CurrentUser, url: URL) {
     );
   }
   const semesterId = url.searchParams.get('semesterId');
+  if (semesterId) await resolveSemester(db, user, semesterId);
   const data = [];
   for (const studentId of studentIds) {
     data.push(await buildStudentRecap(
-      db, await studentClassRow(db, studentId), semesterId, true,
+      db, await studentClassRow(db, studentId, semesterId), semesterId, true,
     ));
   }
   return { data };

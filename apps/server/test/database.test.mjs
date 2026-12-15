@@ -38,7 +38,7 @@ test('migrasi + seed menghasilkan yayasan MI/MTs/MA contoh', async () => {
   );
   assert.equal(await count("SELECT count(*) FROM subjects WHERE category = 'pai'"), 5);
   assert.equal(await count('SELECT count(*) FROM students'), 6);
-  assert.equal(await count('SELECT count(*) FROM classes'), 3);
+  assert.equal(await count('SELECT count(*) FROM classes'), 4); // 3 aktif + 1 rombel tahun lampau
   assert.equal(await count('SELECT count(*) FROM teaching_assignments'), 4);
 
   const pai = await db.query(

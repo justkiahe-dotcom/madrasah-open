@@ -38,6 +38,10 @@ import {
   teacherIdOf,
   teacherTeachesClassSubject,
 } from './scope';
+import {
+  resolveSemesterFromUrl,
+  timestampInSemesterSql,
+} from './semester';
 
 /*
  * CBT: ujian terjadwal per rombel (bisa multi-rombel).
@@ -187,13 +191,31 @@ async function assertCanReadExamStaff(
   throw new ApiError(403, 'forbidden', 'Peran Anda tidak diizinkan melihat ujian ini.');
 }
 
+async function examAcademicYearId(
+  db: Db,
+  exam: ExamRow,
+): Promise<string | null> {
+  const result = await db.query<{ academic_year_id: string }>(
+    `SELECT c.academic_year_id FROM exam_classes ec
+     JOIN classes c ON c.id = ec.class_id
+     WHERE ec.exam_id = $1 LIMIT 1`,
+    [exam.id],
+  );
+  return result.rows[0]?.academic_year_id ?? null;
+}
+
 async function assertStudentInExam(
   db: Db,
   user: CurrentUser,
   exam: ExamRow,
+  historical = false,
 ): Promise<string[]> {
   const linked = await linkedStudentIds(db, user);
-  const classes = await activeClassesOfStudents(db, linked);
+  // Membaca ujian/hasil semester lampau boleh dari rombel lama sendiri;
+  // masuk ujian (historical=false) tetap hanya rombel aktif.
+  const classes = historical
+    ? await activeClassesOfStudents(db, linked, await examAcademicYearId(db, exam))
+    : await activeClassesOfStudents(db, linked);
   const examClasses = new Set(await examClassIds(db, exam.id));
   const mine = classes
     .filter((row) => examClasses.has(row.class_id))
@@ -658,6 +680,7 @@ export async function closeExam(db: Db, user: CurrentUser, id: string) {
 export async function listExams(db: Db, user: CurrentUser, url: URL) {
   requireRole(user, [...STAFF_READ, 'student', 'guardian']);
   await institutionOrThrow(db, user);
+  const semester = await resolveSemesterFromUrl(db, user, url);
   const params = pageParams(url);
   const where: string[] = [];
   const values: unknown[] = [];
@@ -686,7 +709,9 @@ export async function listExams(db: Db, user: CurrentUser, url: URL) {
                    WHERE ec.exam_id = e.id AND c.homeroom_teacher_id = ${push(teacherId)}))`,
     );
   } else {
-    const classes = await activeClassesOfStudents(db, await linkedStudentIds(db, user));
+    const classes = await activeClassesOfStudents(
+      db, await linkedStudentIds(db, user), semester?.academicYearId,
+    );
     if (classes.length === 0) where.push('FALSE');
     else {
       where.push(`e.status <> 'draft'`);
@@ -724,6 +749,12 @@ export async function listExams(db: Db, user: CurrentUser, url: URL) {
     where.push(`e.status = ${push(status)}`);
   }
 
+  if (semester) {
+    where.push(timestampInSemesterSql(
+      'COALESCE(e.starts_at, e.created_at)',
+      push(semester.startsOn), push(semester.endsOn),
+    ));
+  }
   const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
   const total = await db.query<{ count: string }>(
     `SELECT count(*) FROM exams e ${whereSql}`,
@@ -792,7 +823,7 @@ export async function getExam(db: Db, user: CurrentUser, id: string) {
     if (exam.status === 'draft') {
       throw new ApiError(403, 'forbidden', 'Ujian ini belum diterbitkan.');
     }
-    await assertStudentInExam(db, user, exam);
+    await assertStudentInExam(db, user, exam, true);
     return normalizeExam(exam, false);
   }
   await assertCanReadExamStaff(db, user, exam);
@@ -1378,7 +1409,7 @@ export async function myExamResult(
   if (exam.status === 'draft') {
     throw new ApiError(403, 'forbidden', 'Ujian ini belum diterbitkan.');
   }
-  const mine = await assertStudentInExam(db, user, exam);
+  const mine = await assertStudentInExam(db, user, exam, true);
   const requested = url.searchParams.get('studentId');
   const studentId = requested && mine.includes(requested) ? requested : mine[0];
   const result = await db.query<SessionRow>(

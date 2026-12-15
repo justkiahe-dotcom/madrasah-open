@@ -155,7 +155,7 @@ test('guard role: kepala hanya-lihat, admin unit ditolak, admin lembaga boleh', 
   assert.equal(status.res.status, 200, JSON.stringify(status.body));
   assert.equal(status.body.canManage, false);
   assert.deepEqual(status.body.history, []);
-  assert.equal(status.body.version, '0.9.0');
+  assert.equal(status.body.version, '1.0.0');
 
   for (const cookie of [cookies.guru, cookies.adminMts]) {
     assert.equal((await get('/api/system/status', cookie)).res.status, 403);
@@ -197,7 +197,7 @@ test('buat backup, unduh, manifest+checksum benar', async () => {
   assert.equal(download.res.status, 200);
   state.archive = download.buffer;
   const parsed = parseBackupArchive(state.archive, '');
-  assert.equal(parsed.manifest.appVersion, '0.9.0');
+  assert.equal(parsed.manifest.appVersion, '1.0.0');
   assert.ok(parsed.manifest.excludedTables.includes('sessions'));
   assert.ok(parsed.files.has('uploads/2026/12/materi-contoh.txt'));
   const students = parsed.dumps.find((dump) => dump.name === 'students');
@@ -299,7 +299,7 @@ test('backup terenkripsi: kata sandi salah ditolak, benar bisa restore', async (
   );
   assert.throws(() => parseBackupArchive(download.buffer, ''), /terenkripsi/);
   const parsed = parseBackupArchive(download.buffer, 'kata-sandi-backup-123');
-  assert.equal(parsed.manifest.appVersion, '0.9.0');
+  assert.equal(parsed.manifest.appVersion, '1.0.0');
   state.encryptedArchive = download.buffer;
 });
 
@@ -365,10 +365,10 @@ test('cek update mock GitHub: release, main, dan gagal jaringan jujur', async ()
     return {
       status: 200,
       json: async () => ({
-        tag_name: 'v0.10.0',
-        name: 'Madrasah Open 0.10.0',
+        tag_name: 'v1.1.0',
+        name: 'Madrasah Open 1.1.0',
         body: 'Catatan perubahan contoh.',
-        html_url: 'https://github.com/justkiahe-dotcom/madrasah-open/releases/v0.10.0',
+        html_url: 'https://github.com/justkiahe-dotcom/madrasah-open/releases/v1.1.0',
       }),
     };
   };
@@ -376,7 +376,7 @@ test('cek update mock GitHub: release, main, dan gagal jaringan jujur', async ()
     dataDir, maxArchiveBytes: 1024, fetchFn: releaseFetch,
   });
   assert.equal(info.status, 'ok');
-  assert.equal(info.latestVersion, '0.10.0');
+  assert.equal(info.latestVersion, '1.1.0');
   assert.equal(info.updateAvailable, true);
   assert.equal(info.source, 'release');
 
@@ -407,7 +407,7 @@ test('cek update mock GitHub: release, main, dan gagal jaringan jujur', async ()
   assert.ok(status.body.updateGuide.steps.some((step) => step.includes('update.sh')));
 });
 
-test('hapus backup dan versi aplikasi 0.9.0', async () => {
+test('hapus backup dan versi aplikasi 1.0.0', async () => {
   const list = await get('/api/system/backups', cookies.admin);
   const target = list.body.data.find((item) => item.downloadable);
   assert.ok(target);
@@ -421,7 +421,7 @@ test('hapus backup dan versi aplikasi 0.9.0', async () => {
     404,
   );
   const info = await get('/api/info');
-  assert.equal(info.body.version, '0.9.0');
+  assert.equal(info.body.version, '1.0.0');
 });
 
 test('admin lembaga hasil setup bisa buat, unduh, atur, dan restore backup', async () => {

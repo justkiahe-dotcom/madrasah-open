@@ -3311,3 +3311,236 @@ html[data-theme='dark'] .word-row details summary { color: #9fe3c0; }
   .system-card .btn, .system-backup-actions .btn { flex: 1 1 auto; }
   .system-backup-item { padding: 12px; }
 }
+
+/* ---------- Pilihan semester global & pengelolaan tahun ajaran ---------- */
+
+.topbar-title { flex: 1 1 auto; }
+.topbar-title strong {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.topbar-actions { flex: 0 1 auto; min-width: 0; }
+.topbar-actions .icon-btn,
+.topbar-actions .user-chip,
+.topbar-actions .btn-logout { flex: none; }
+
+.semester-picker {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.semester-picker-label {
+  font-size: 0.72rem;
+  font-weight: 750;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.semester-picker select {
+  width: clamp(190px, 24vw, 300px);
+  min-width: 0;
+  min-height: 42px;
+  padding: 8px 12px;
+  border-radius: 13px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  box-shadow: var(--shadow);
+}
+.semester-picker select:disabled { opacity: 0.65; }
+
+.semester-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  margin: 14px clamp(18px, 3.5vw, 40px) 0;
+  padding: 13px 18px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, var(--gold-100), var(--surface));
+  border: 1.5px solid color-mix(in srgb, var(--gold-500) 60%, var(--border));
+  box-shadow: var(--shadow);
+  font-weight: 600;
+  min-width: 0;
+}
+.semester-banner-unlocked {
+  background: linear-gradient(135deg, var(--emerald-100), var(--surface));
+  border-color: color-mix(in srgb, var(--emerald-600) 55%, var(--border));
+}
+.semester-banner-text {
+  flex: 1 1 280px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+.semester-banner-btn { flex: none; }
+
+.semester-admin {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+.semester-admin > header { margin-bottom: 0; min-width: 0; }
+.semester-admin > header h2 {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.semester-admin > header .demo-chip { flex: none; }
+.semester-admin .field { margin: 0; }
+.semester-admin .field select { width: 100%; min-width: 0; text-overflow: ellipsis; }
+.semester-admin .alert .btn { margin-left: 8px; vertical-align: middle; }
+
+.semester-years {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(350px, 100%), 1fr));
+  gap: 14px;
+  min-width: 0;
+}
+.semester-year {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border-radius: 16px;
+  border: 1px solid var(--border);
+  background: linear-gradient(160deg, var(--emerald-50), var(--surface));
+  min-width: 0;
+}
+.semester-year-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.semester-year-head h3 {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  font-size: 1.02rem;
+}
+.semester-year-head .chip { flex: none; }
+
+.semester-list {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-width: 0;
+}
+.semester-item {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  min-width: 0;
+}
+.semester-item.aktif {
+  border-color: color-mix(in srgb, var(--emerald-600) 60%, var(--border));
+  box-shadow: inset 4px 0 0 var(--emerald-600);
+}
+.semester-item-main {
+  flex: 1 1 190px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.semester-item-main strong { display: block; }
+.semester-item-main span { color: var(--muted); font-size: 0.88rem; }
+.semester-item .chip { flex: none; }
+.semester-item-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+.semester-form,
+.semester-promote {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border);
+  min-width: 0;
+}
+.semester-form h3,
+.semester-promote h3 { margin: 0; font-size: 1.02rem; overflow-wrap: anywhere; }
+.semester-form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(205px, 100%), 1fr));
+  gap: 12px;
+  min-width: 0;
+}
+.semester-form-name { grid-column: 1 / -1; }
+.semester-form-submit { align-self: flex-start; min-width: min(240px, 100%); }
+
+.semester-promote-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  min-width: 0;
+}
+.semester-promote-summary span {
+  flex: 1 1 150px;
+  min-width: 0;
+  padding: 11px 14px;
+  border-radius: 13px;
+  border: 1px solid var(--emerald-100);
+  background: var(--emerald-50);
+  overflow-wrap: anywhere;
+}
+.semester-promote-summary strong { font-size: 1.15rem; }
+
+@media (max-width: 860px) {
+  .semester-picker-label { display: none; }
+  .semester-picker select { width: clamp(150px, 34vw, 240px); }
+}
+
+@media (max-width: 640px) {
+  .topbar { gap: 10px; }
+  .topbar-actions { gap: 8px; }
+  /* Avatar disembunyikan di HP sempit agar pemilih semester tetap terlihat. */
+  .topbar-actions .user-chip { display: none; }
+  .semester-picker select {
+    width: clamp(128px, 40vw, 200px);
+    min-height: 44px;
+    padding-inline: 10px;
+  }
+  .semester-banner {
+    margin-inline: 16px;
+    padding: 13px 14px;
+  }
+  .semester-banner-btn {
+    flex: 1 1 100%;
+    min-height: 46px;
+    white-space: normal;
+    text-align: center;
+  }
+  .semester-year { padding: 13px; }
+  .semester-item-actions { flex: 1 1 100%; }
+  .semester-item-actions .btn {
+    flex: 1 1 130px;
+    min-height: 46px;
+    white-space: normal;
+    text-align: center;
+  }
+  .semester-form-submit {
+    align-self: stretch;
+    min-height: 50px;
+    white-space: normal;
+    text-align: center;
+  }
+}
+
+@media print {
+  .semester-banner,
+  .semester-picker { display: none !important; }
+}

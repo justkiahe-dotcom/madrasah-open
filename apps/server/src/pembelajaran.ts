@@ -38,6 +38,10 @@ import {
   unitOrThrow,
 } from './scope';
 import { notifyAssignment, safeNotify } from './notifications';
+import {
+  resolveSemesterFromUrl,
+  timestampInSemesterSql,
+} from './semester';
 
 /*
  * Materi dan tugas.
@@ -167,6 +171,7 @@ export async function listMaterials(db: Db, user: CurrentUser, url: URL) {
     'teacher', 'student', 'guardian',
   ]);
   await institutionOrThrow(db, user);
+  const semester = await resolveSemesterFromUrl(db, user, url);
   const params = pageParams(url);
   const where: string[] = [];
   const values: unknown[] = [];
@@ -194,7 +199,9 @@ export async function listMaterials(db: Db, user: CurrentUser, url: URL) {
         )))`,
     );
   } else {
-    const classes = await activeClassesOfStudents(db, await linkedStudentIds(db, user));
+    const classes = await activeClassesOfStudents(
+      db, await linkedStudentIds(db, user), semester?.academicYearId,
+    );
     if (classes.length === 0) {
       where.push('FALSE');
     } else {
@@ -243,6 +250,11 @@ export async function listMaterials(db: Db, user: CurrentUser, url: URL) {
     where.push(`m.kind = ${push(kind)}`);
   }
 
+  if (semester) {
+    where.push(timestampInSemesterSql(
+      'm.created_at', push(semester.startsOn), push(semester.endsOn),
+    ));
+  }
   const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
   const total = await db.query<{ count: string }>(
     `SELECT count(*) FROM materials m ${whereSql}`,
@@ -620,6 +632,7 @@ export async function listAssignments(db: Db, user: CurrentUser, url: URL) {
     'teacher', 'student', 'guardian',
   ]);
   await institutionOrThrow(db, user);
+  const semester = await resolveSemesterFromUrl(db, user, url);
   const params = pageParams(url);
   const where: string[] = [];
   const values: unknown[] = [];
@@ -647,7 +660,7 @@ export async function listAssignments(db: Db, user: CurrentUser, url: URL) {
     );
   } else {
     linkedIds = await linkedStudentIds(db, user);
-    const classes = await activeClassesOfStudents(db, linkedIds);
+    const classes = await activeClassesOfStudents(db, linkedIds, semester?.academicYearId);
     if (classes.length === 0) where.push('FALSE');
     else {
       where.push(`a.status = 'published'`);
@@ -678,6 +691,14 @@ export async function listAssignments(db: Db, user: CurrentUser, url: URL) {
     where.push(`a.status = ${push(status)}`);
   }
 
+  if (semester) {
+    // Tenggat tugas menentukan semesternya; due_at selalu terisi di skema,
+    // COALESCE menjaga baris lama bila suatu saat boleh kosong.
+    where.push(timestampInSemesterSql(
+      'COALESCE(a.due_at, a.created_at)',
+      push(semester.startsOn), push(semester.endsOn),
+    ));
+  }
   const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
   const total = await db.query<{ count: string }>(
     `SELECT count(*) FROM assignments a ${whereSql}`,

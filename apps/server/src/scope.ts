@@ -58,10 +58,16 @@ export interface StudentClassRow {
   grade_level: number;
 }
 
-/** Rombel aktif untuk sekumpulan siswa. */
+/**
+ * Rombel aktif untuk sekumpulan siswa. Bila academicYearId diberikan
+ * (semester terpilih), rombel siswa pada tahun ajaran itu yang dipakai,
+ * termasuk keanggotaan yang sudah moved karena promosi — tetap hanya
+ * rombel siswa itu sendiri/anaknya, tidak membuka rombel orang lain.
+ */
 export async function activeClassesOfStudents(
   db: Db,
   studentIds: string[],
+  academicYearId?: string | null,
 ): Promise<StudentClassRow[]> {
   if (studentIds.length === 0) return [];
   const result = await db.query<StudentClassRow>(
@@ -70,10 +76,27 @@ export async function activeClassesOfStudents(
      FROM class_students cs
      JOIN classes c ON c.id = cs.class_id
      JOIN units u ON u.id = c.unit_id
-     WHERE cs.student_id = ANY($1::uuid[]) AND cs.status = 'active'`,
-    [studentIds],
+     WHERE cs.student_id = ANY($1::uuid[])
+       AND ($2::uuid IS NULL AND cs.status = 'active'
+            OR $2::uuid IS NOT NULL AND c.academic_year_id = $2::uuid)`,
+    [studentIds, academicYearId ?? null],
   );
   return result.rows;
+}
+
+/** Siswa-siswa ini pernah/sedang menjadi anggota rombel ini? */
+export async function studentsWereInClass(
+  db: Db,
+  studentIds: string[],
+  classId: string,
+): Promise<boolean> {
+  if (studentIds.length === 0) return false;
+  const result = await db.query(
+    `SELECT 1 FROM class_students
+     WHERE student_id = ANY($1::uuid[]) AND class_id = $2 LIMIT 1`,
+    [studentIds, classId],
+  );
+  return result.rows.length > 0;
 }
 
 /** Siswa-siswa yang terhubung ke akun ini: dirinya (siswa) atau anaknya. */
@@ -309,7 +332,8 @@ export async function assertCanReadTargeted(
     if (target.status !== 'published') {
       throw new ApiError(403, 'forbidden', 'Konten ini belum diterbitkan.');
     }
-    const classes = await activeClassesOfStudents(db, await linkedStudentIds(db, user));
+    const linkedIds = await linkedStudentIds(db, user);
+    const classes = await activeClassesOfStudents(db, linkedIds);
     const match = classes.some(
       (row) =>
         row.unit_id === target.unitId &&
@@ -318,6 +342,14 @@ export async function assertCanReadTargeted(
           : target.gradeLevel === null || row.grade_level === target.gradeLevel),
     );
     if (match) return;
+    // Materi rombel lama milik sendiri/anaknya tetap boleh dibaca saat
+    // melihat semester lampau (keanggotaan sudah moved karena promosi).
+    if (
+      target.classId &&
+      (await studentsWereInClass(db, linkedIds, target.classId))
+    ) {
+      return;
+    }
     throw new ApiError(
       403,
       'forbidden',
@@ -427,14 +459,20 @@ export async function canReadAnnouncement(
   }
   if (user.role === 'student' || user.role === 'guardian') {
     if (!row.unit_id) return true;
-    const classes = await activeClassesOfStudents(
-      db, await linkedStudentIds(db, user),
-    );
-    return classes.some(
-      (item) =>
-        item.unit_id === row.unit_id &&
-        (!row.class_id || item.class_id === row.class_id),
-    );
+    const linkedIds = await linkedStudentIds(db, user);
+    const classes = await activeClassesOfStudents(db, linkedIds);
+    if (
+      classes.some(
+        (item) =>
+          item.unit_id === row.unit_id &&
+          (!row.class_id || item.class_id === row.class_id),
+      )
+    ) {
+      return true;
+    }
+    return row.class_id
+      ? studentsWereInClass(db, linkedIds, row.class_id)
+      : false;
   }
   if (user.role === 'treasurer') {
     return !row.unit_id || !user.unitId || user.unitId === row.unit_id;

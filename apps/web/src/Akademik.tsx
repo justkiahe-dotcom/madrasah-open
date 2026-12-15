@@ -65,6 +65,11 @@ async function fetchAll(path: string): Promise<Row[]> {
   }
 }
 
+/**
+ * Rombel mengikuti semester terpilih global di header: api.ts menambahkan
+ * semesterId ke GET /api/classes, jadi jadwal/absensi/jurnal menampilkan
+ * rombel tahun ajaran semester itu tanpa pemilih semester kedua di sini.
+ */
 function useSelectors(unitId: string, level?: string) {
   const [classes, setClasses] = useState<Row[]>([]);
   const [teachers, setTeachers] = useState<Row[]>([]);

@@ -14,6 +14,7 @@ import {
   isAdmin,
   isReadOnlyStaff,
   linkedStudentIds,
+  studentsWereInClass,
   teacherIdOf,
   teacherInUnit,
   teacherTeachesClassSubject,
@@ -464,8 +465,11 @@ export async function canReadAssignmentLike(
   }
   if (user.role === 'student' || user.role === 'guardian') {
     if (row.status !== 'published') return false;
-    const classes = await activeClassesOfStudents(db, await linkedStudentIds(db, user));
-    return classes.some((item) => item.class_id === row.class_id);
+    const linkedIds = await linkedStudentIds(db, user);
+    const classes = await activeClassesOfStudents(db, linkedIds);
+    if (classes.some((item) => item.class_id === row.class_id)) return true;
+    // Tugas rombel lama sendiri/anaknya (semester lampau) tetap terbaca.
+    return studentsWereInClass(db, linkedIds, row.class_id);
   }
   return false;
 }
@@ -555,13 +559,17 @@ async function canDownloadViaQuestion(
       (user.role === 'student' || user.role === 'guardian') &&
       exam.status !== 'draft'
     ) {
-      const classes = await activeClassesOfStudents(db, await linkedStudentIds(db, user));
+      const linkedIds = await linkedStudentIds(db, user);
+      const classes = await activeClassesOfStudents(db, linkedIds);
       const examClasses = await db.query<{ class_id: string }>(
         'SELECT class_id FROM exam_classes WHERE exam_id = $1',
         [exam.exam_id],
       );
       const allowed = new Set(examClasses.rows.map((row) => row.class_id));
       if (classes.some((item) => allowed.has(item.class_id))) return true;
+      for (const classId of allowed) {
+        if (await studentsWereInClass(db, linkedIds, classId)) return true;
+      }
     }
   }
   return false;

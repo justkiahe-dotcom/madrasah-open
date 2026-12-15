@@ -1,9 +1,14 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   apiFetch,
   apiJson,
   downloadFile,
+  notifySemestersChanged,
+  semesterLabel,
+  setSelectedSemesterId,
   uploadWithProgress,
+  type Semester,
+  type SemestersResponse,
   type User,
 } from './api';
 
@@ -117,6 +122,511 @@ export function SystemDashboardCard({ onOpen }: { onOpen: () => void }) {
   );
 }
 
+/* ================= Tahun ajaran & semester (admin) ================= */
+
+interface AcademicYearForm {
+  name: string;
+  startsOn: string;
+  endsOn: string;
+  ganjilStartsOn: string;
+  ganjilEndsOn: string;
+  genapStartsOn: string;
+  genapEndsOn: string;
+}
+
+/**
+ * Isian awal form tahun ajaran: Juli–Juni, ganjil Juli–Desember, genap
+ * Januari–Juni. offset 0 = tahun ajaran berjalan, 1 = berikutnya.
+ */
+function academicYearDefaults(offset: number): AcademicYearForm {
+  const now = new Date();
+  const currentStartYear = now.getMonth() >= 6 ? now.getFullYear() : now.getFullYear() - 1;
+  const startYear = currentStartYear + offset;
+  return {
+    name: `${startYear}/${startYear + 1}`,
+    startsOn: `${startYear}-07-01`,
+    endsOn: `${startYear + 1}-06-30`,
+    ganjilStartsOn: `${startYear}-07-01`,
+    ganjilEndsOn: `${startYear}-12-31`,
+    genapStartsOn: `${startYear + 1}-01-01`,
+    genapEndsOn: `${startYear + 1}-06-30`,
+  };
+}
+
+function formatSemesterDate(value: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}/.test(value)) return value || '—';
+  return new Intl.DateTimeFormat('id-ID', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  }).format(new Date(`${value.slice(0, 10)}T00:00:00`));
+}
+
+interface PromoteSummary {
+  classesCreated: number;
+  studentsPromoted: number;
+  skipped: number;
+  graduated: number;
+}
+
+/**
+ * Pengelolaan tahun ajaran & semester. Hanya dirender untuk system_admin dan
+ * madrasah_admin (diperiksa pemanggil); server tetap penentu akhir izin.
+ * Berdiri sendiri dari status backup/update agar admin madrasah tetap bisa
+ * mengelolanya meski ringkasan sistem tidak bisa dimuat perannya.
+ */
+function SemesterAdminSection() {
+  const [semesters, setSemesters] = useState<Semester[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [busy, setBusy] = useState('');
+  const [form, setForm] = useState<AcademicYearForm>(() => academicYearDefaults(1));
+  const formTouched = useRef(false);
+  const [promoteFrom, setPromoteFrom] = useState('');
+  const [promoteTo, setPromoteTo] = useState('');
+  const [promoteSummary, setPromoteSummary] = useState<PromoteSummary | null>(null);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const result = await apiFetch<SemestersResponse>('/api/semesters');
+      const list = Array.isArray(result.data) ? result.data : [];
+      setSemesters(list);
+      setError('');
+      // Instalasi baru tanpa tahun ajaran: isian awal tahun berjalan,
+      // bukan tahun berikutnya.
+      if (list.length === 0 && !formTouched.current) {
+        setForm(academicYearDefaults(0));
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal memuat daftar semester.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const years = useMemo(() => {
+    const grouped = new Map<
+      string,
+      { id: string; name: string; isActive: boolean; semesters: Semester[] }
+    >();
+    for (const semester of semesters) {
+      const existing = grouped.get(semester.academicYearId);
+      if (existing) {
+        existing.semesters.push(semester);
+        existing.isActive = existing.isActive || semester.academicYearIsActive;
+      } else {
+        grouped.set(semester.academicYearId, {
+          id: semester.academicYearId,
+          name: semester.academicYearName || 'Tahun ajaran',
+          isActive: semester.academicYearIsActive,
+          semesters: [semester],
+        });
+      }
+    }
+    return [...grouped.values()];
+  }, [semesters]);
+
+  const sortedYears = useMemo(
+    () =>
+      [...years].sort((a, b) =>
+        a.name.localeCompare(b.name, 'id', { numeric: true }),
+      ),
+    [years],
+  );
+  const effectivePromoteFrom = sortedYears.some((year) => year.id === promoteFrom)
+    ? promoteFrom
+    : (sortedYears.find((year) => year.isActive)?.id ?? sortedYears[0]?.id ?? '');
+  const fromIndex = sortedYears.findIndex((year) => year.id === effectivePromoteFrom);
+  const effectivePromoteTo =
+    promoteTo && promoteTo !== effectivePromoteFrom && sortedYears.some((year) => year.id === promoteTo)
+      ? promoteTo
+      : (sortedYears[fromIndex + 1]?.id ?? '');
+
+  async function act(label: string, fn: () => Promise<string>) {
+    setBusy(label);
+    setError('');
+    setNotice('');
+    try {
+      setNotice(await fn());
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Tindakan gagal. Coba lagi.');
+    } finally {
+      setBusy('');
+    }
+  }
+
+  function setField(key: keyof AcademicYearForm, value: string) {
+    formTouched.current = true;
+    setForm((current) => ({ ...current, [key]: value }));
+  }
+
+  function validateForm(): string {
+    if (!form.name.trim()) return 'Nama tahun ajaran wajib diisi, mis. 2027/2028.';
+    const dates = [
+      form.startsOn,
+      form.endsOn,
+      form.ganjilStartsOn,
+      form.ganjilEndsOn,
+      form.genapStartsOn,
+      form.genapEndsOn,
+    ];
+    if (dates.some((value) => !value)) {
+      return 'Semua tanggal tahun ajaran dan semester wajib diisi.';
+    }
+    if (form.startsOn > form.endsOn) return 'Tanggal selesai tahun ajaran harus setelah tanggal mulai.';
+    if (form.ganjilStartsOn > form.ganjilEndsOn) return 'Tanggal selesai semester ganjil harus setelah tanggal mulainya.';
+    if (form.genapStartsOn > form.genapEndsOn) return 'Tanggal selesai semester genap harus setelah tanggal mulainya.';
+    if (
+      form.ganjilStartsOn < form.startsOn ||
+      form.ganjilEndsOn > form.endsOn ||
+      form.genapStartsOn < form.startsOn ||
+      form.genapEndsOn > form.endsOn
+    ) {
+      return 'Tanggal semester ganjil dan genap harus berada di dalam rentang tahun ajaran.';
+    }
+    if (form.ganjilEndsOn >= form.genapStartsOn) {
+      return 'Semester genap harus mulai setelah semester ganjil selesai.';
+    }
+    return '';
+  }
+
+  return (
+    <section className="panel semester-admin" aria-label="Tahun ajaran dan semester">
+      <header>
+        <h2>Tahun Ajaran &amp; Semester</h2>
+        <span className="demo-chip">admin</span>
+      </header>
+      <p className="panel-note">
+        Semua halaman mengikuti semester yang dipilih di header. Semester bukan
+        aktif hanya bisa dilihat, kecuali kuncinya dibuka di sini. Mengaktifkan
+        semester lain tidak menghapus data semester sebelumnya.
+      </p>
+      {error && (
+        <p className="alert alert-error" role="alert">
+          {error}{' '}
+          <button type="button" className="btn btn-ghost btn-small" onClick={() => void load()}>
+            Coba Lagi
+          </button>
+        </p>
+      )}
+      {notice && <p className="alert alert-ok" role="status">{notice}</p>}
+
+      {loading ? (
+        <p className="loading-note" role="status">Memuat tahun ajaran &amp; semester…</p>
+      ) : years.length === 0 ? (
+        <div className="empty-state">
+          <h3>Belum ada tahun ajaran</h3>
+          <p>
+            Buat tahun ajaran pertama lewat form di bawah ini — semester ganjil
+            dan genapnya dibuat sekaligus, lalu aktifkan semester yang berjalan.
+          </p>
+        </div>
+      ) : (
+        <div className="semester-years">
+          {years.map((year) => (
+            <article key={year.id} className="semester-year">
+              <header className="semester-year-head">
+                <h3 className="ellipsis" title={year.name}>{year.name}</h3>
+                {year.isActive && <span className="chip chip-ok">Tahun ajaran aktif</span>}
+              </header>
+              <ul className="semester-list">
+                {year.semesters.map((semester) => (
+                  <li
+                    key={semester.id}
+                    className={semester.isActive ? 'semester-item aktif' : 'semester-item'}
+                  >
+                    <div className="semester-item-main">
+                      <strong className="ellipsis" title={semesterLabel(semester)}>
+                        {semesterLabel(semester)}
+                      </strong>
+                      <span>
+                        {formatSemesterDate(semester.startsOn)} –{' '}
+                        {formatSemesterDate(semester.endsOn)}
+                      </span>
+                    </div>
+                    {semester.isActive ? (
+                      <span className="chip chip-ok">Semester aktif</span>
+                    ) : semester.isUnlocked ? (
+                      <span className="chip chip-warn">Kunci dibuka</span>
+                    ) : (
+                      <span className="chip">Hanya-lihat</span>
+                    )}
+                    {!semester.isActive && (
+                      <div className="semester-item-actions">
+                        <button
+                          type="button"
+                          className="btn btn-primary btn-small"
+                          disabled={busy !== ''}
+                          onClick={() => {
+                            if (
+                              !window.confirm(
+                                `Aktifkan semester ${semesterLabel(semester)}?\n\nSemester aktif sekarang menjadi hanya-lihat (datanya tetap tersimpan), dan halaman akan dimuat ulang dengan semester baru ini.`,
+                              )
+                            ) {
+                              return;
+                            }
+                            void act(`activate-${semester.id}`, async () => {
+                              await apiJson(`/api/semesters/${semester.id}/activate`, 'POST');
+                              setSelectedSemesterId(semester.id);
+                              window.location.reload();
+                              return `Semester ${semesterLabel(semester)} sekarang aktif.`;
+                            });
+                          }}
+                        >
+                          {busy === `activate-${semester.id}` ? 'Mengaktifkan…' : 'Aktifkan'}
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-small"
+                          disabled={busy !== ''}
+                          onClick={() => {
+                            const unlocked = !semester.isUnlocked;
+                            if (
+                              !window.confirm(
+                                unlocked
+                                  ? `Buka kunci semester ${semesterLabel(semester)}?\n\nSelama kunci terbuka, data semester ini bisa diubah lagi. Tutup kembali setelah selesai.`
+                                  : `Tutup kunci semester ${semesterLabel(semester)}?\n\nData semester ini kembali hanya-lihat.`,
+                              )
+                            ) {
+                              return;
+                            }
+                            void act(`unlock-${semester.id}`, async () => {
+                              await apiJson(`/api/semesters/${semester.id}/unlock`, 'POST', {
+                                unlocked,
+                              });
+                              await load();
+                              notifySemestersChanged();
+                              return unlocked
+                                ? `Kunci semester ${semesterLabel(semester)} dibuka; datanya bisa diubah.`
+                                : `Kunci semester ${semesterLabel(semester)} ditutup; datanya hanya-lihat.`;
+                            });
+                          }}
+                        >
+                          {busy === `unlock-${semester.id}`
+                            ? 'Menyimpan…'
+                            : semester.isUnlocked
+                              ? 'Tutup kunci'
+                              : 'Buka kunci'}
+                        </button>
+                      </div>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </article>
+          ))}
+        </div>
+      )}
+
+      <form
+        className="semester-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const problem = validateForm();
+          if (problem) {
+            setError(problem);
+            setNotice('');
+            return;
+          }
+          void act('create-year', async () => {
+            await apiJson('/api/semesters/academic-years', 'POST', {
+              name: form.name.trim(),
+              startsOn: form.startsOn,
+              endsOn: form.endsOn,
+              ganjilStartsOn: form.ganjilStartsOn,
+              ganjilEndsOn: form.ganjilEndsOn,
+              genapStartsOn: form.genapStartsOn,
+              genapEndsOn: form.genapEndsOn,
+            });
+            formTouched.current = false;
+            setForm(academicYearDefaults(1));
+            await load();
+            notifySemestersChanged();
+            return `Tahun ajaran ${form.name.trim()} dibuat beserta semester ganjil dan genapnya. Aktifkan semesternya bila sudah berjalan.`;
+          });
+        }}
+      >
+        <h3>Buat Tahun Ajaran Baru</h3>
+        <div className="semester-form-grid">
+          <label className="field semester-form-name">
+            <span>Nama tahun ajaran</span>
+            <input
+              required
+              value={form.name}
+              onChange={(event) => setField('name', event.target.value)}
+              placeholder="2027/2028"
+            />
+          </label>
+          <label className="field">
+            <span>Tahun ajaran mulai</span>
+            <input
+              required
+              type="date"
+              value={form.startsOn}
+              onChange={(event) => setField('startsOn', event.target.value)}
+            />
+          </label>
+          <label className="field">
+            <span>Tahun ajaran selesai</span>
+            <input
+              required
+              type="date"
+              value={form.endsOn}
+              onChange={(event) => setField('endsOn', event.target.value)}
+            />
+          </label>
+          <label className="field">
+            <span>Semester ganjil mulai</span>
+            <input
+              required
+              type="date"
+              value={form.ganjilStartsOn}
+              onChange={(event) => setField('ganjilStartsOn', event.target.value)}
+            />
+          </label>
+          <label className="field">
+            <span>Semester ganjil selesai</span>
+            <input
+              required
+              type="date"
+              value={form.ganjilEndsOn}
+              onChange={(event) => setField('ganjilEndsOn', event.target.value)}
+            />
+          </label>
+          <label className="field">
+            <span>Semester genap mulai</span>
+            <input
+              required
+              type="date"
+              value={form.genapStartsOn}
+              onChange={(event) => setField('genapStartsOn', event.target.value)}
+            />
+          </label>
+          <label className="field">
+            <span>Semester genap selesai</span>
+            <input
+              required
+              type="date"
+              value={form.genapEndsOn}
+              onChange={(event) => setField('genapEndsOn', event.target.value)}
+            />
+          </label>
+        </div>
+        <button
+          type="submit"
+          className="btn btn-primary semester-form-submit"
+          disabled={busy !== ''}
+        >
+          {busy === 'create-year' ? 'Membuat tahun ajaran…' : 'Buat Tahun Ajaran'}
+        </button>
+      </form>
+
+      <div className="semester-promote">
+        <h3>Promosi Rombel ke Tahun Ajaran Berikutnya</h3>
+        <p className="panel-note">
+          Rombel tahun tujuan dibuat dan siswa naik satu tingkat; siswa tingkat
+          akhir lulus. Rombel dan riwayat tahun asal tetap tersimpan apa adanya.
+        </p>
+        {sortedYears.length < 2 ? (
+          <p className="panel-note">
+            Promosi butuh dua tahun ajaran. Buat tahun ajaran berikutnya dulu
+            lewat form di atas, lalu promosi bisa dijalankan dari sini.
+          </p>
+        ) : (
+          <>
+            <div className="semester-form-grid">
+              <label className="field">
+                <span>Dari tahun ajaran</span>
+                <select
+                  value={effectivePromoteFrom}
+                  onChange={(event) => setPromoteFrom(event.target.value)}
+                >
+                  {sortedYears.map((year) => (
+                    <option key={year.id} value={year.id}>
+                      {year.name}
+                      {year.isActive ? ' (aktif)' : ''}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="field">
+                <span>Ke tahun ajaran</span>
+                <select
+                  value={effectivePromoteTo}
+                  onChange={(event) => setPromoteTo(event.target.value)}
+                >
+                  <option value="">— Pilih tahun tujuan —</option>
+                  {sortedYears
+                    .filter((year) => year.id !== effectivePromoteFrom)
+                    .map((year) => (
+                      <option key={year.id} value={year.id}>
+                        {year.name}
+                        {year.isActive ? ' (aktif)' : ''}
+                      </option>
+                    ))}
+                </select>
+              </label>
+            </div>
+            <button
+              type="button"
+              className="btn btn-primary semester-form-submit"
+              disabled={busy !== '' || !effectivePromoteFrom || !effectivePromoteTo}
+              onClick={() => {
+                const fromName =
+                  sortedYears.find((year) => year.id === effectivePromoteFrom)?.name ?? '';
+                const toName =
+                  sortedYears.find((year) => year.id === effectivePromoteTo)?.name ?? '';
+                if (
+                  !window.confirm(
+                    `Promosikan rombel dari tahun ajaran ${fromName} ke ${toName}?\n\nSiswa naik satu tingkat ke rombel baru di tahun tujuan, siswa tingkat akhir lulus, dan riwayat tahun asal tetap tersimpan.`,
+                  )
+                ) {
+                  return;
+                }
+                void act('promote', async () => {
+                  const result = await apiJson<{
+                    data?: Partial<PromoteSummary>;
+                  } & Partial<PromoteSummary>>('/api/semesters/promote', 'POST', {
+                    fromAcademicYearId: effectivePromoteFrom,
+                    toAcademicYearId: effectivePromoteTo,
+                  });
+                  const summary = result?.data ?? result ?? {};
+                  const nextSummary: PromoteSummary = {
+                    classesCreated: Number(summary.classesCreated ?? 0),
+                    studentsPromoted: Number(summary.studentsPromoted ?? 0),
+                    skipped: Number(summary.skipped ?? 0),
+                    graduated: Number(summary.graduated ?? 0),
+                  };
+                  setPromoteSummary(nextSummary);
+                  await load();
+                  notifySemestersChanged();
+                  return `Promosi selesai: ${nextSummary.classesCreated} rombel dibuat, ${nextSummary.studentsPromoted} siswa naik kelas, ${nextSummary.graduated} siswa lulus, ${nextSummary.skipped} dilewati.`;
+                });
+              }}
+            >
+              {busy === 'promote' ? 'Mempromosikan…' : 'Promosi Rombel'}
+            </button>
+          </>
+        )}
+        {promoteSummary && (
+          <div className="semester-promote-summary" role="status">
+            <span><strong>{promoteSummary.classesCreated}</strong> rombel dibuat</span>
+            <span><strong>{promoteSummary.studentsPromoted}</strong> siswa naik kelas</span>
+            <span><strong>{promoteSummary.graduated}</strong> siswa lulus</span>
+            <span><strong>{promoteSummary.skipped}</strong> dilewati</span>
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
 export function SistemPage({ user }: { user: User }) {
   const [status, setStatus] = useState<SystemStatus | null>(null);
   const [error, setError] = useState('');
@@ -159,11 +669,28 @@ export function SistemPage({ user }: { user: User }) {
     }
   }
 
+  const isSemesterAdmin = ['system_admin', 'madrasah_admin'].includes(user.role);
+
   if (!status) {
     return (
-      <section className="panel">
-        {error ? <p className="alert alert-error">{error}</p> : <p>Memuat status sistem…</p>}
-      </section>
+      <div className="system-page">
+        {isSemesterAdmin && <SemesterAdminSection />}
+        <section className="panel">
+          {error ? (
+            user.role === 'madrasah_admin' ? (
+              <p className="panel-note">
+                Ringkasan backup &amp; update tidak bisa dimuat untuk peran Anda
+                ({error}). Pengelolaan tahun ajaran &amp; semester di atas tetap
+                bisa dipakai.
+              </p>
+            ) : (
+              <p className="alert alert-error">{error}</p>
+            )
+          ) : (
+            <p>Memuat status sistem…</p>
+          )}
+        </section>
+      </div>
     );
   }
   const canManage = status.canManage;
@@ -184,6 +711,8 @@ export function SistemPage({ user }: { user: User }) {
           simpan di tempat aman di luar server.
         </p>
       )}
+
+      {isSemesterAdmin && <SemesterAdminSection />}
 
       <section className="stats" aria-label="Ringkasan sistem">
         <article className="stat">

@@ -20,6 +20,11 @@ import {
   notifyLeaveDecision,
   safeNotify,
 } from './notifications';
+import {
+  dateInSemesterSql,
+  resolveSemesterFromUrl,
+  type SemesterInfo,
+} from './semester';
 
 /*
  * Jadwal pelajaran, absensi, dan jurnal mengajar.
@@ -118,12 +123,21 @@ async function studentIdOf(db: Db, user: CurrentUser): Promise<string | null> {
 }
 
 /** Rombel aktif siswa (untuk siswa/orang tua). */
-async function classIdsOfStudents(db: Db, studentIds: string[]): Promise<string[]> {
+async function classIdsOfStudents(
+  db: Db,
+  studentIds: string[],
+  academicYearId?: string | null,
+): Promise<string[]> {
   if (studentIds.length === 0) return [];
+  // Dengan tahun ajaran semester terpilih, rombel lama siswa itu ikut
+  // (keanggotaan moved karena promosi); tanpa itu hanya rombel aktif.
   const result = await db.query<{ class_id: string }>(
-    `SELECT DISTINCT class_id FROM class_students
-     WHERE student_id = ANY($1::uuid[]) AND status = 'active'`,
-    [studentIds],
+    `SELECT DISTINCT cs.class_id FROM class_students cs
+     JOIN classes c ON c.id = cs.class_id
+     WHERE cs.student_id = ANY($1::uuid[])
+       AND ($2::uuid IS NULL AND cs.status = 'active'
+            OR $2::uuid IS NOT NULL AND c.academic_year_id = $2::uuid)`,
+    [studentIds, academicYearId ?? null],
   );
   return result.rows.map((row) => row.class_id);
 }
@@ -186,12 +200,16 @@ async function assertCanViewClass(
   }
   if (user.role === 'student') {
     const studentId = await studentIdOf(db, user);
-    const ids = studentId ? await classIdsOfStudents(db, [studentId]) : [];
+    const ids = studentId
+      ? await classIdsOfStudents(db, [studentId], klass.academic_year_id)
+      : [];
     if (ids.includes(klass.id)) return;
     throw new ApiError(403, 'forbidden', 'Rombel ini bukan rombel Anda.');
   }
   if (user.role === 'guardian') {
-    const ids = await classIdsOfStudents(db, await guardianStudentIds(db, user));
+    const ids = await classIdsOfStudents(
+      db, await guardianStudentIds(db, user), klass.academic_year_id,
+    );
     if (ids.includes(klass.id)) return;
     throw new ApiError(403, 'forbidden', 'Rombel ini bukan rombel anak Anda.');
   }
@@ -396,6 +414,7 @@ async function syncTeachingAssignment(
 
 export async function listSchedule(db: Db, user: CurrentUser, url: URL) {
   const institutionId = await institutionOrThrow(db, user);
+  const semester = await resolveSemesterFromUrl(db, user, url);
   const visible = await visibleUnitIds(db, user);
   const params: unknown[] = [institutionId];
   const where = ['u.institution_id = $1'];
@@ -437,14 +456,18 @@ export async function listSchedule(db: Db, user: CurrentUser, url: URL) {
       where.push(`ss.teacher_id = $${params.length}`);
     } else if (user.role === 'student') {
       const studentId = await studentIdOf(db, user);
-      const ids = studentId ? await classIdsOfStudents(db, [studentId]) : [];
+      const ids = studentId
+        ? await classIdsOfStudents(db, [studentId], semester?.academicYearId)
+        : [];
       if (ids.length === 0) where.push('FALSE');
       else {
         params.push(ids);
         where.push(`ss.class_id = ANY($${params.length}::uuid[])`);
       }
     } else if (user.role === 'guardian') {
-      const ids = await classIdsOfStudents(db, await guardianStudentIds(db, user));
+      const ids = await classIdsOfStudents(
+        db, await guardianStudentIds(db, user), semester?.academicYearId,
+      );
       if (ids.length === 0) where.push('FALSE');
       else {
         params.push(ids);
@@ -462,6 +485,10 @@ export async function listSchedule(db: Db, user: CurrentUser, url: URL) {
     assertUnitVisible(visible, unitId);
     params.push(unitId);
     where.push(`ss.unit_id = $${params.length}`);
+  }
+  if (semester) {
+    params.push(semester.id);
+    where.push(`ss.semester_id = $${params.length}`);
   }
   if (day) {
     const dayNumber = Number(day);
@@ -744,6 +771,8 @@ export async function scheduleOnDate(db: Db, user: CurrentUser, url: URL) {
   if (unitId) listUrl.searchParams.set('unitId', unitId);
   const classId = url.searchParams.get('classId');
   if (classId) listUrl.searchParams.set('classId', classId);
+  const semesterId = url.searchParams.get('semesterId');
+  if (semesterId) listUrl.searchParams.set('semesterId', semesterId);
   const { data } = await listSchedule(db, user, listUrl);
 
   const exceptionUrl = new URL('http://localhost/api/schedule/exceptions');
@@ -837,6 +866,7 @@ async function assertCanWriteAttendance(
 
 export async function attendanceRoster(db: Db, user: CurrentUser, url: URL) {
   await institutionOrThrow(db, user);
+  const semester = await resolveSemesterFromUrl(db, user, url);
   const classId = requiredStr(url.searchParams.get('classId'), 'classId', 'Rombel');
   const klass = await classOrThrow(db, classId);
   await assertCanViewClass(db, user, klass);
@@ -846,12 +876,40 @@ export async function attendanceRoster(db: Db, user: CurrentUser, url: URL) {
   if (slot && slot.classId !== classId) {
     throw new ApiError(400, 'validation', 'Jadwal bukan milik rombel ini.');
   }
+  const emptySummary = {
+    ...Object.fromEntries(ATTENDANCE_STATUSES.map((status) => [status, 0])),
+    total: 0,
+    recorded: 0,
+  };
+  // Tanggal di luar rentang semester terpilih: roster kosong (filter jujur),
+  // bukan roster tanggal lain yang menyamar.
+  if (semester && (date < semester.startsOn || date > semester.endsOn)) {
+    return {
+      classId,
+      className: klass.name,
+      unitId: klass.unit_id,
+      date,
+      slot,
+      data: [],
+      summary: emptySummary,
+      semesterId: semester.id,
+      selectedSemester: semester,
+    };
+  }
+  // Melihat semester terpilih: anggota rombel saat itu (termasuk yang sudah
+  // moved/lulus setelahnya) tetap tampil; tanpa semester perilaku lama.
+  const memberWhere = semester
+    ? `cs.class_id = $1 AND cs.status IN ('active', 'moved')`
+    : `cs.class_id = $1 AND cs.status = 'active'`;
+  const studentJoin = semester
+    ? 'JOIN students s ON s.id = cs.student_id'
+    : `JOIN students s ON s.id = cs.student_id AND s.status = 'active'`;
   const rows = await db.query(
     `SELECT s.id AS "studentId", s.full_name AS "fullName", s.nisn, s.nis, s.gender,
             ar.status, ar.note,
             lr.kind AS "leaveKind", lr.reason AS "leaveReason"
      FROM class_students cs
-     JOIN students s ON s.id = cs.student_id AND s.status = 'active'
+     ${studentJoin}
      LEFT JOIN attendance_records ar
        ON ar.student_id = s.id AND ar.attendance_date = $2
       AND ar.source = $3
@@ -859,7 +917,7 @@ export async function attendanceRoster(db: Db, user: CurrentUser, url: URL) {
      LEFT JOIN leave_requests lr
        ON lr.student_id = s.id AND lr.status = 'approved'
       AND $2::date BETWEEN lr.starts_on AND lr.ends_on
-     WHERE cs.class_id = $1 AND cs.status = 'active'
+     WHERE ${memberWhere}
      ORDER BY s.full_name`,
     [classId, date, slot ? 'subject' : 'daily', slotId],
   );
@@ -883,6 +941,7 @@ export async function attendanceRoster(db: Db, user: CurrentUser, url: URL) {
     slot,
     data,
     summary: { ...summary, total: data.length, recorded: data.filter((r) => r.status).length },
+    ...(semester ? { semesterId: semester.id, selectedSemester: semester } : {}),
   };
 }
 
@@ -995,14 +1054,25 @@ export async function saveAttendanceBulk(
 
 export async function attendanceSummary(db: Db, user: CurrentUser, url: URL) {
   await institutionOrThrow(db, user);
-  const month = validMonth(url.searchParams.get('month'));
+  const semester = await resolveSemesterFromUrl(db, user, url);
+  // Dengan semester terpilih tanpa parameter month, rentang semester yang
+  // berlaku (bukan bulan berjalan). Keduanya ada -> irisan keduanya.
+  const monthParam = url.searchParams.get('month');
+  const month = monthParam || !semester ? validMonth(monthParam) : null;
   const classId = url.searchParams.get('classId');
   const studentId = url.searchParams.get('studentId');
-  const params: unknown[] = [month];
-  const where = [
-    `to_char(ar.attendance_date, 'YYYY-MM') = $1`,
-    `ar.source = 'daily'`,
-  ];
+  const params: unknown[] = [];
+  const where = [`ar.source = 'daily'`];
+  if (month) {
+    params.push(month);
+    where.push(`to_char(ar.attendance_date, 'YYYY-MM') = $${params.length}`);
+  }
+  if (semester) {
+    params.push(semester.startsOn, semester.endsOn);
+    where.push(dateInSemesterSql(
+      'ar.attendance_date', `$${params.length - 1}`, `$${params.length}`,
+    ));
+  }
   if (classId) {
     const klass = await classOrThrow(db, classId);
     await assertCanViewClass(db, user, klass);
@@ -1024,7 +1094,9 @@ export async function attendanceSummary(db: Db, user: CurrentUser, url: URL) {
         throw new ApiError(403, 'forbidden', 'Siswa ini bukan anak Anda.');
       }
     } else if (user.role === 'teacher') {
-      const classIds = await classIdsOfStudents(db, [studentId]);
+      const classIds = await classIdsOfStudents(
+        db, [studentId], semester?.academicYearId,
+      );
       let allowed = false;
       for (const id of classIds) {
         try {
@@ -1088,36 +1160,63 @@ export async function attendanceSummary(db: Db, user: CurrentUser, url: URL) {
      ORDER BY c.name, s.full_name`,
     params,
   );
-  return { month, data: rows.rows, total: rows.rows.length };
+  return {
+    month,
+    data: rows.rows,
+    total: rows.rows.length,
+    ...(semester ? { semesterId: semester.id, selectedSemester: semester } : {}),
+  };
 }
 
 /** Kehadiran anak/diri sendiri untuk orang tua dan siswa. */
 export async function myAttendance(db: Db, user: CurrentUser, url: URL) {
   requireRole(user, ['guardian', 'student']);
   await institutionOrThrow(db, user);
-  const month = validMonth(url.searchParams.get('month'));
+  const semester = await resolveSemesterFromUrl(db, user, url);
+  const monthParam = url.searchParams.get('month');
+  const month = monthParam || !semester ? validMonth(monthParam) : null;
   const studentIds = user.role === 'student'
     ? [await studentIdOf(db, user)].filter(Boolean) as string[]
     : await guardianStudentIds(db, user);
-  if (studentIds.length === 0) return { month, children: [] };
+  const semesterFields = semester
+    ? { semesterId: semester.id, selectedSemester: semester }
+    : {};
+  if (studentIds.length === 0) return { month, children: [], ...semesterFields };
   const students = await db.query(
     `SELECT s.id AS "studentId", s.full_name AS "fullName", u.name AS "unitName",
             u.level AS "unitLevel", c.name AS "className"
      FROM students s JOIN units u ON u.id = s.unit_id
-     LEFT JOIN class_students cs ON cs.student_id = s.id AND cs.status = 'active'
+     LEFT JOIN class_students cs ON cs.student_id = s.id
+       AND ($2::uuid IS NULL AND cs.status = 'active'
+            OR $2::uuid IS NOT NULL AND cs.class_id IN (
+              SELECT id FROM classes WHERE academic_year_id = $2::uuid))
      LEFT JOIN classes c ON c.id = cs.class_id
      WHERE s.id = ANY($1::uuid[]) ORDER BY s.full_name`,
-    [studentIds],
+    [studentIds, semester?.academicYearId ?? null],
   );
   const children = [];
+  const seenStudents = new Set<string>();
   for (const student of students.rows as Array<Record<string, unknown>>) {
+    if (seenStudents.has(String(student.studentId))) continue;
+    seenStudents.add(String(student.studentId));
+    const params: unknown[] = [student.studentId];
+    const where = [`student_id = $1`, `source = 'daily'`];
+    if (month) {
+      params.push(month);
+      where.push(`to_char(attendance_date, 'YYYY-MM') = $${params.length}`);
+    }
+    if (semester) {
+      params.push(semester.startsOn, semester.endsOn);
+      where.push(dateInSemesterSql(
+        'attendance_date', `$${params.length - 1}`, `$${params.length}`,
+      ));
+    }
     const records = await db.query(
       `SELECT to_char(attendance_date, 'YYYY-MM-DD') AS date, status, note, source
        FROM attendance_records
-       WHERE student_id = $1 AND source = 'daily'
-         AND to_char(attendance_date, 'YYYY-MM') = $2
+       WHERE ${where.join(' AND ')}
        ORDER BY attendance_date DESC`,
-      [student.studentId, month],
+      params,
     );
     const summary = Object.fromEntries(
       ATTENDANCE_STATUSES.map((status) => [
@@ -1127,7 +1226,7 @@ export async function myAttendance(db: Db, user: CurrentUser, url: URL) {
     );
     children.push({ ...student, records: records.rows, summary: { ...summary, total: records.rows.length } });
   }
-  return { month, children };
+  return { month, children, ...semesterFields };
 }
 
 export async function exportAttendance(db: Db, user: CurrentUser, url: URL) {
@@ -1137,12 +1236,15 @@ export async function exportAttendance(db: Db, user: CurrentUser, url: URL) {
     throw new ApiError(400, 'validation', 'Format ekspor harus csv atau xlsx.');
   }
   const summary = await attendanceSummary(db, user, url);
+  const periodLabel = summary.month
+    ?? (summary.selectedSemester as SemesterInfo | undefined)?.label
+    ?? 'semester';
   const headers = ['nama', 'nisn', 'nis', 'unit', 'rombel', 'hadir', 'sakit', 'izin', 'alpa', 'terlambat', 'total_hari_tercatat', 'bulan'];
   const rows = (summary.data as Array<Record<string, unknown>>).map((row) => [
     row.fullName, row.nisn ?? '', row.nis ?? '', row.unitName, row.className,
-    row.present, row.sick, row.permission, row.absent, row.late, row.total, summary.month,
+    row.present, row.sick, row.permission, row.absent, row.late, row.total, periodLabel,
   ]);
-  const filename = `rekap-absensi-${summary.month}.${format}`;
+  const filename = `rekap-absensi-${periodLabel.replace(/[^A-Za-z0-9]+/g, '-')}.${format}`;
   if (format === 'xlsx') {
     return {
       buffer: await writeExcel('Rekap Absensi', headers, rows),
@@ -1572,6 +1674,7 @@ export async function updateJournal(
 export async function listJournals(db: Db, user: CurrentUser, url: URL) {
   requireRole(user, ['teacher', ...ADMIN_ROLES, 'principal', 'vice_curriculum']);
   await institutionOrThrow(db, user);
+  const semester = await resolveSemesterFromUrl(db, user, url);
   const params: unknown[] = [];
   const where: string[] = [];
   if (user.role === 'teacher') {
@@ -1608,6 +1711,12 @@ export async function listJournals(db: Db, user: CurrentUser, url: URL) {
     params.push(validMonth(month));
     where.push(`to_char(tj.journal_date, 'YYYY-MM') = $${params.length}`);
   }
+  if (semester) {
+    params.push(semester.startsOn, semester.endsOn);
+    where.push(dateInSemesterSql(
+      'tj.journal_date', `$${params.length - 1}`, `$${params.length}`,
+    ));
+  }
   const paging = pageParams(url);
   const total = await db.query<{ count: string }>(
     `SELECT count(*) ${JOURNAL_FROM} ${where.length ? `WHERE ${where.join(' AND ')}` : ''}`,
@@ -1623,24 +1732,51 @@ export async function listJournals(db: Db, user: CurrentUser, url: URL) {
   return paged(rows.rows, Number(total.rows[0].count), paging);
 }
 
-/** Rekap keterisian jurnal per guru dalam satu bulan (supervisi). */
+/** Rekap keterisian jurnal per guru dalam satu bulan/semester (supervisi). */
 export async function journalSummary(db: Db, user: CurrentUser, url: URL) {
   requireRole(user, ['teacher', ...ADMIN_ROLES, 'principal', 'vice_curriculum']);
   await institutionOrThrow(db, user);
-  const month = validMonth(url.searchParams.get('month'));
-  const [year, monthNumber] = month.split('-').map(Number);
-  const daysInMonth = new Date(Date.UTC(year, monthNumber, 0)).getUTCDate();
+  const semester = await resolveSemesterFromUrl(db, user, url);
+  const monthParam = url.searchParams.get('month');
+  const month = monthParam || !semester ? validMonth(monthParam) : null;
+  // Periode hitung: bulan, rentang semester, atau irisan keduanya.
+  let periodStart: string;
+  let periodEnd: string;
+  if (month) {
+    const [year, monthNumber] = month.split('-').map(Number);
+    const daysInMonth = new Date(Date.UTC(year, monthNumber, 0)).getUTCDate();
+    periodStart = `${month}-01`;
+    periodEnd = `${month}-${String(daysInMonth).padStart(2, '0')}`;
+  } else {
+    periodStart = semester!.startsOn;
+    periodEnd = semester!.endsOn;
+  }
+  if (semester && month) {
+    if (semester.startsOn > periodStart) periodStart = semester.startsOn;
+    if (semester.endsOn < periodEnd) periodEnd = semester.endsOn;
+  }
+  const semesterFields = semester
+    ? { semesterId: semester.id, selectedSemester: semester }
+    : {};
+  if (periodStart > periodEnd) {
+    return { month, data: [], total: 0, ...semesterFields };
+  }
   const visible = await visibleUnitIds(db, user);
   const params: unknown[] = [];
   const unitWhere: string[] = [];
+  const journalWhere: string[] = [];
   if (user.role === 'teacher') {
     params.push(await teacherIdOf(db, user));
     unitWhere.push(`ss.teacher_id = $${params.length}`);
+    journalWhere.push(`tj.teacher_id = $${params.length}`);
   } else if (visible !== null) {
-    if (visible.length === 0) unitWhere.push('FALSE');
-    else {
+    if (visible.length === 0) {
+      unitWhere.push('FALSE');
+      journalWhere.push('FALSE');
+    } else {
       params.push(visible);
       unitWhere.push(`ss.unit_id = ANY($${params.length}::uuid[])`);
+      journalWhere.push(`tj.unit_id = ANY($${params.length}::uuid[])`);
     }
   }
   const unitId = url.searchParams.get('unitId');
@@ -1648,9 +1784,15 @@ export async function journalSummary(db: Db, user: CurrentUser, url: URL) {
     assertUnitVisible(visible, unitId);
     params.push(unitId);
     unitWhere.push(`ss.unit_id = $${params.length}`);
+    journalWhere.push(`tj.unit_id = $${params.length}`);
   }
-  // Slot terjadwal guru dalam bulan itu; kewajiban dihitung dari kemunculan
-  // hari jadwalnya di bulan tersebut (libur insidental tidak dikurangkan,
+  const journalParamCount = params.length;
+  if (semester) {
+    params.push(semester.id);
+    unitWhere.push(`ss.semester_id = $${params.length}`);
+  }
+  // Slot terjadwal guru pada periode itu; kewajiban dihitung dari kemunculan
+  // hari jadwalnya di periode tersebut (libur insidental tidak dikurangkan,
   // dinyatakan apa adanya di tampilan).
   const slots = await db.query<Record<string, unknown>>(
     `SELECT ss.teacher_id AS "teacherId", t.full_name AS "teacherName",
@@ -1660,24 +1802,36 @@ export async function journalSummary(db: Db, user: CurrentUser, url: URL) {
      GROUP BY ss.teacher_id, t.full_name, ss.day_of_week`,
     params,
   );
+  const filledParams: unknown[] = [periodStart, periodEnd];
+  const filledWhere = [
+    dateInSemesterSql('tj.journal_date', '$1', '$2'),
+    ...journalWhere.map((clause) =>
+      clause.replace(/\$(\d+)/g, (_, n) => `$${Number(n) + 2}`),
+    ),
+  ];
   const filled = await db.query<Record<string, unknown>>(
     `SELECT tj.teacher_id AS "teacherId", count(*)::int AS filled
      FROM teaching_journals tj
-     WHERE to_char(tj.journal_date, 'YYYY-MM') = $1
+     WHERE ${filledWhere.join(' AND ')}
      GROUP BY tj.teacher_id`,
-    [month],
+    [...filledParams, ...params.slice(0, journalParamCount)],
   );
   const filledByTeacher = new Map(
     (filled.rows as Array<Record<string, unknown>>).map((row) => [String(row.teacherId), Number(row.filled)]),
   );
+  const occurrencesByDay = new Map<number, number>();
+  for (
+    let date = periodStart;
+    date <= periodEnd;
+    date = addDays(date, 1)
+  ) {
+    const day = dayOfWeek(date);
+    occurrencesByDay.set(day, (occurrencesByDay.get(day) ?? 0) + 1);
+  }
   const byTeacher = new Map<string, Record<string, unknown>>();
   for (const row of slots.rows as Array<Record<string, unknown>>) {
     const teacherId = String(row.teacherId);
-    let occurrences = 0;
-    for (let day = 1; day <= daysInMonth; day++) {
-      const date = `${month}-${String(day).padStart(2, '0')}`;
-      if (dayOfWeek(date) === Number(row.dayOfWeek)) occurrences += 1;
-    }
+    const occurrences = occurrencesByDay.get(Number(row.dayOfWeek)) ?? 0;
     const current = byTeacher.get(teacherId) ?? {
       teacherId,
       teacherName: row.teacherName,
@@ -1710,7 +1864,7 @@ export async function journalSummary(db: Db, user: CurrentUser, url: URL) {
         : null,
     }))
     .sort((a, b) => String((a as Record<string, unknown>).teacherName).localeCompare(String((b as Record<string, unknown>).teacherName)));
-  return { month, data, total: data.length };
+  return { month, data, total: data.length, ...semesterFields };
 }
 
 export async function exportJournals(db: Db, user: CurrentUser, url: URL) {
@@ -1719,9 +1873,16 @@ export async function exportJournals(db: Db, user: CurrentUser, url: URL) {
   if (!['csv', 'xlsx'].includes(format)) {
     throw new ApiError(400, 'validation', 'Format ekspor harus csv atau xlsx.');
   }
-  const month = validMonth(url.searchParams.get('month'));
+  const semester = await resolveSemesterFromUrl(db, user, url);
+  const monthParam = url.searchParams.get('month');
+  const month = monthParam || !semester ? validMonth(monthParam) : null;
   const listUrl = new URL('http://localhost/api/journals');
-  listUrl.searchParams.set('month', month);
+  if (month) listUrl.searchParams.set('month', month);
+  if (semester) listUrl.searchParams.set('semesterId', semester.id);
+  const unitId = url.searchParams.get('unitId');
+  if (unitId) listUrl.searchParams.set('unitId', unitId);
+  const teacherId = url.searchParams.get('teacherId');
+  if (teacherId) listUrl.searchParams.set('teacherId', teacherId);
   listUrl.searchParams.set('pageSize', '100');
   const all: Array<Record<string, unknown>> = [];
   let page = 1;
@@ -1738,7 +1899,8 @@ export async function exportJournals(db: Db, user: CurrentUser, url: URL) {
     `${row.startTime}–${row.endTime}`, row.material, row.activity ?? '',
     row.obstacle ?? '', row.followUp ?? '', row.presentCount ?? '', row.totalCount ?? '',
   ]);
-  const filename = `jurnal-mengajar-${month}.${format}`;
+  const periodLabel = month ?? semester?.label ?? 'semester';
+  const filename = `jurnal-mengajar-${periodLabel.replace(/[^A-Za-z0-9]+/g, '-')}.${format}`;
   if (format === 'xlsx') {
     return {
       buffer: await writeExcel('Jurnal Mengajar', headers, rows),
@@ -1753,16 +1915,22 @@ export async function exportJournals(db: Db, user: CurrentUser, url: URL) {
   };
 }
 
-/** Angka kehadiran + jurnal hari ini untuk dashboard (data asli, jujur kosong). */
+/**
+ * Angka kehadiran + jurnal untuk dashboard. Tanpa semester: hari ini.
+ * Dengan semester terpilih: hitungan dalam rentang semester itu dan slot
+ * jadwal semester itu.
+ */
 export async function dashboardToday(
   db: Db,
   user: CurrentUser,
   unitId: string | null,
+  semester?: SemesterInfo | null,
 ): Promise<{
   date: string;
   attendance: { recorded: number; present: number; percent: number | null };
   journals: { filled: number; totalSlots: number };
 }> {
+  void user;
   const date = todayWib();
   const day = dayOfWeek(date);
   if (!unitId) {
@@ -1770,6 +1938,41 @@ export async function dashboardToday(
       date,
       attendance: { recorded: 0, present: 0, percent: null },
       journals: { filled: 0, totalSlots: 0 },
+    };
+  }
+  if (semester) {
+    const attendance = await db.query<{ recorded: string; present: string }>(
+      `SELECT count(*) AS recorded,
+              count(*) FILTER (WHERE status IN ('present', 'late')) AS present
+       FROM attendance_records
+       WHERE unit_id = $1 AND source = 'daily'
+         AND ${dateInSemesterSql('attendance_date', '$2', '$3')}`,
+      [unitId, semester.startsOn, semester.endsOn],
+    );
+    const recorded = Number(attendance.rows[0].recorded);
+    const present = Number(attendance.rows[0].present);
+    const slots = await db.query<{ total: string }>(
+      `SELECT count(*) AS total FROM schedule_slots
+       WHERE unit_id = $1 AND semester_id = $2`,
+      [unitId, semester.id],
+    );
+    const filled = await db.query<{ filled: string }>(
+      `SELECT count(*) AS filled FROM teaching_journals
+       WHERE unit_id = $1
+         AND ${dateInSemesterSql('journal_date', '$2', '$3')}`,
+      [unitId, semester.startsOn, semester.endsOn],
+    );
+    return {
+      date,
+      attendance: {
+        recorded,
+        present,
+        percent: recorded > 0 ? Math.round((present / recorded) * 100) : null,
+      },
+      journals: {
+        filled: Number(filled.rows[0].filled),
+        totalSlots: Number(slots.rows[0].total),
+      },
     };
   }
   const attendance = await db.query<{ recorded: string; present: string }>(

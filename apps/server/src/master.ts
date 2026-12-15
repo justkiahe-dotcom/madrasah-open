@@ -7,6 +7,7 @@ import {
 } from './auth';
 import type { Db } from './db';
 import { ApiError } from './http';
+import { resolveSemesterFromUrl, type SemesterInfo } from './semester';
 
 export const ADMIN_ROLES: Role[] = ['system_admin', 'madrasah_admin'];
 export const READ_MASTER_ROLES: Role[] = [
@@ -309,6 +310,8 @@ export async function updateUnit(
 }
 
 export async function dashboard(db: Db, user: CurrentUser, url: URL) {
+  // semesterId (bila ada) divalidasi dulu: semester lembaga lain -> 404.
+  const semester = await resolveSemesterFromUrl(db, user, url);
   const { institution, units } = await listUnits(db, user);
   const requested = url.searchParams.get('unitId');
   const unit =
@@ -322,6 +325,19 @@ export async function dashboard(db: Db, user: CurrentUser, url: URL) {
       unit: null,
       stats: { students: 0, teachers: 0, classes: 0, subjects: 0 },
       empty: true,
+      ...(semester ? { selectedSemester: semester, semesterId: semester.id } : {}),
+    };
+  }
+  if (semester) {
+    const stats = await semesterDashboardStats(db, user, unit, semester);
+    return {
+      institution,
+      units,
+      unit,
+      stats,
+      empty: stats.students === 0 && stats.teachers === 0 && stats.classes === 0,
+      selectedSemester: semester,
+      semesterId: semester.id,
     };
   }
   const visible = await visibleUnitIds(db, user);
@@ -359,6 +375,84 @@ export async function dashboard(db: Db, user: CurrentUser, url: URL) {
     unit,
     stats,
     empty: stats.students === 0 && stats.teachers === 0 && stats.classes === 0,
+  };
+}
+
+/**
+ * Hitungan dashboard untuk semester terpilih: rombel tahun ajaran semester
+ * itu di unit ini, siswa anggotanya (termasuk yang sudah moved karena
+ * promosi), guru yang mengajar/wali di rombel itu, dan mapel yang diajar
+ * pada semester itu. Cakupan peran sama seperti dashboard biasa.
+ */
+async function semesterDashboardStats(
+  db: Db,
+  user: CurrentUser,
+  unit: Record<string, unknown>,
+  semester: SemesterInfo,
+) {
+  const unitId = String(unit.id);
+  const yearId = semester.academicYearId;
+  let studentWhere = 'TRUE';
+  const studentParams: unknown[] = [unitId, yearId];
+  if (user.role === 'student') {
+    studentParams.push(user.id);
+    studentWhere = `s.user_id = $${studentParams.length}`;
+  } else if (user.role === 'guardian') {
+    studentParams.push(user.id);
+    studentWhere = `EXISTS (SELECT 1 FROM student_guardians sg
+      JOIN guardians g ON g.id = sg.guardian_id
+      WHERE sg.student_id = s.id AND g.user_id = $${studentParams.length})`;
+  } else if (user.role === 'teacher') {
+    studentParams.push(user.id);
+    studentWhere = `EXISTS (SELECT 1 FROM teachers t
+      WHERE t.user_id = $${studentParams.length}
+        AND (c.homeroom_teacher_id = t.id
+             OR EXISTS (SELECT 1 FROM teaching_assignments ta
+                        WHERE ta.class_id = c.id AND ta.teacher_id = t.id)))`;
+  }
+  const students = await db.query<{ count: string }>(
+    `SELECT count(DISTINCT s.id) FROM students s
+     JOIN class_students cs ON cs.student_id = s.id
+     JOIN classes c ON c.id = cs.class_id
+     WHERE c.unit_id = $1 AND c.academic_year_id = $2 AND ${studentWhere}`,
+    studentParams,
+  );
+  const teachers = await db.query<{ count: string }>(
+    `SELECT count(DISTINCT teacher_id) FROM (
+       SELECT ta.teacher_id FROM teaching_assignments ta
+       JOIN classes c ON c.id = ta.class_id
+       WHERE c.unit_id = $1 AND c.academic_year_id = $2
+       UNION
+       SELECT homeroom_teacher_id FROM classes
+       WHERE unit_id = $1 AND academic_year_id = $2
+         AND homeroom_teacher_id IS NOT NULL
+       UNION
+       SELECT teacher_id FROM schedule_slots
+       WHERE unit_id = $1 AND semester_id = $3
+     ) scoped`,
+    [unitId, yearId, semester.id],
+  );
+  const classes = await db.query<{ count: string }>(
+    `SELECT count(*) FROM classes
+     WHERE unit_id = $1 AND academic_year_id = $2`,
+    [unitId, yearId],
+  );
+  const subjects = await db.query<{ count: string }>(
+    `SELECT count(DISTINCT subject_id) FROM (
+       SELECT ta.subject_id FROM teaching_assignments ta
+       JOIN classes c ON c.id = ta.class_id
+       WHERE c.unit_id = $1 AND c.academic_year_id = $2
+       UNION
+       SELECT subject_id FROM schedule_slots
+       WHERE unit_id = $1 AND semester_id = $3
+     ) scoped`,
+    [unitId, yearId, semester.id],
+  );
+  return {
+    students: Number(students.rows[0].count),
+    teachers: Number(teachers.rows[0].count),
+    classes: Number(classes.rows[0].count),
+    subjects: Number(subjects.rows[0].count),
   };
 }
 
@@ -798,13 +892,21 @@ export async function updateTeacher(
 
 /* ---------------- Rombel ---------------- */
 
-const CLASS_SELECT = `
+function classSelect(countHistoricalMembers = false): string {
+  // Melihat tahun ajaran/semester lampau: anggota yang sudah moved karena
+  // promosi tetap dihitung, agar rombel lama tidak tampak kosong.
+  const memberStatus = countHistoricalMembers
+    ? `cs.status IN ('active', 'moved')`
+    : `cs.status = 'active'`;
+  return `
   c.id, c.unit_id AS "unitId", u.name AS "unitName", u.level AS "unitLevel",
   c.academic_year_id AS "academicYearId", ay.name AS "academicYearName",
   c.name, c.grade_level AS "gradeLevel",
   c.homeroom_teacher_id AS "homeroomTeacherId", t.full_name AS "homeroomTeacherName",
   c.capacity,
-  (SELECT count(*) FROM class_students cs WHERE cs.class_id = c.id AND cs.status = 'active')::int AS "studentCount"`;
+  (SELECT count(*) FROM class_students cs WHERE cs.class_id = c.id AND ${memberStatus})::int AS "studentCount"`;
+}
+const CLASS_SELECT = classSelect();
 const CLASS_FROM = `
   FROM classes c
   JOIN units u ON u.id = c.unit_id
@@ -830,6 +932,28 @@ export async function listClasses(db: Db, user: CurrentUser, url: URL) {
     params.push(unitId);
     where.push(`c.unit_id = $${params.length}`);
   }
+  // Filter tahun ajaran langsung, dan/atau semester terpilih (rombel tahun
+  // ajaran semester itu). Keduanya ada -> irisan keduanya.
+  const academicYearId = url.searchParams.get('academicYearId');
+  if (academicYearId) {
+    if (!isUuid(academicYearId)) {
+      throw new ApiError(404, 'not_found', 'Tahun ajaran tidak ditemukan.');
+    }
+    const year = await db.query(
+      'SELECT id FROM academic_years WHERE id = $1 AND institution_id = $2',
+      [academicYearId, institutionId],
+    );
+    if (!year.rows[0]) {
+      throw new ApiError(404, 'not_found', 'Tahun ajaran tidak ditemukan.');
+    }
+    params.push(academicYearId);
+    where.push(`c.academic_year_id = $${params.length}`);
+  }
+  const semester = await resolveSemesterFromUrl(db, user, url);
+  if (semester) {
+    params.push(semester.academicYearId);
+    where.push(`c.academic_year_id = $${params.length}`);
+  }
   const q = url.searchParams.get('q')?.trim();
   if (q) {
     params.push(`%${q}%`);
@@ -841,7 +965,8 @@ export async function listClasses(db: Db, user: CurrentUser, url: URL) {
     params,
   );
   const rows = await db.query(
-    `SELECT ${CLASS_SELECT} ${CLASS_FROM} WHERE ${where.join(' AND ')}
+    `SELECT ${classSelect(Boolean(academicYearId || semester))} ${CLASS_FROM}
+     WHERE ${where.join(' AND ')}
      ORDER BY u.level, c.grade_level, c.name
      LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
     [...params, paging.pageSize, paging.offset],

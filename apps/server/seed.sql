@@ -557,3 +557,34 @@ VALUES
      '40000000-0000-4000-8000-000000000001',
      'Verifikasi contoh fiktif; di pemakaian asli dilakukan orang tua dari portal.')
 ON CONFLICT (program_id, student_id, week_start) DO NOTHING;
+
+-- Tahun ajaran lampau contoh (fiktif) agar pemilih semester terbukti:
+-- rombel 6A MTs tahun lalu, siswanya kini di 7A; nilai terbit + absensi lampau.
+INSERT INTO academic_years (id, institution_id, name, starts_on, ends_on, is_active) VALUES
+    ('30000000-0000-4000-8000-000000000002', '10000000-0000-4000-8000-000000000001',
+     '2025/2026', '2025-07-14', '2026-06-20', FALSE)
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO semesters (id, academic_year_id, name, starts_on, ends_on, is_active) VALUES
+    ('31000000-0000-4000-8000-000000000003', '30000000-0000-4000-8000-000000000002', 'Ganjil', '2025-07-14', '2025-12-20', FALSE),
+    ('31000000-0000-4000-8000-000000000004', '30000000-0000-4000-8000-000000000002', 'Genap',  '2026-01-05', '2026-06-20', FALSE)
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO classes (id, unit_id, academic_year_id, name, grade_level, homeroom_teacher_id, capacity) VALUES
+    ('70000000-0000-4000-8000-000000000004', '20000000-0000-4000-8000-000000000002', '30000000-0000-4000-8000-000000000002', '6A', 6, '60000000-0000-4000-8000-000000000002', 32)
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO class_students (class_id, student_id, status, joined_at, left_at) VALUES
+    ('70000000-0000-4000-8000-000000000004', '80000000-0000-4000-8000-000000000003', 'moved', '2025-07-14', '2026-06-20'),
+    ('70000000-0000-4000-8000-000000000004', '80000000-0000-4000-8000-000000000004', 'moved', '2025-07-14', '2026-06-20')
+ON CONFLICT (class_id, student_id) DO NOTHING;
+
+INSERT INTO attendance_records (id, unit_id, class_id, student_id, attendance_date, source, status, note) VALUES
+    ('71000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000002', '70000000-0000-4000-8000-000000000004', '80000000-0000-4000-8000-000000000003', '2026-03-02', 'daily', 'present', 'Absensi contoh semester lampau (fiktif).'),
+    ('71000000-0000-4000-8000-000000000002', '20000000-0000-4000-8000-000000000002', '70000000-0000-4000-8000-000000000004', '80000000-0000-4000-8000-000000000004', '2026-03-02', 'daily', 'present', 'Absensi contoh semester lampau (fiktif).')
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO final_grades (id, institution_id, unit_id, class_id, subject_id, semester_id, student_id, final_score, predicate, description, incomplete, published) VALUES
+    ('72000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000002', '70000000-0000-4000-8000-000000000004', '50000000-0000-4000-8000-000000000007', '31000000-0000-4000-8000-000000000004', '80000000-0000-4000-8000-000000000003', 88, 'B', 'Nilai contoh semester lampau (fiktif).', FALSE, TRUE),
+    ('72000000-0000-4000-8000-000000000002', '10000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000002', '70000000-0000-4000-8000-000000000004', '50000000-0000-4000-8000-000000000007', '31000000-0000-4000-8000-000000000004', '80000000-0000-4000-8000-000000000004', 91, 'A', 'Nilai contoh semester lampau (fiktif).', FALSE, TRUE)
+ON CONFLICT (id) DO NOTHING;

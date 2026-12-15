@@ -32,6 +32,10 @@ import {
   teacherInUnit,
   unitOrThrow,
 } from './scope';
+import {
+  overlapSemesterSql,
+  resolveSemesterFromUrl,
+} from './semester';
 
 /*
  * Program Ramadhan (MI/MTs/MA satu sistem).
@@ -299,6 +303,7 @@ export async function listRamadhanPrograms(
   db: Db, user: CurrentUser, url: URL,
 ) {
   const visible = await ramadhanVisibleUnitIds(db, user);
+  const semester = await resolveSemesterFromUrl(db, user, url);
   const unitId = str(url.searchParams.get('unitId'));
   const params: unknown[] = [];
   const where: string[] = [];
@@ -318,6 +323,12 @@ export async function listRamadhanPrograms(
   if (user.institutionId) {
     params.push(user.institutionId);
     where.push(`p.institution_id = $${params.length}`);
+  }
+  if (semester) {
+    params.push(semester.startsOn, semester.endsOn);
+    where.push(overlapSemesterSql(
+      'p.start_date', 'p.end_date', `$${params.length - 1}`, `$${params.length}`,
+    ));
   }
   const result = await db.query<ProgramRow>(
     `SELECT ${PROGRAM_SELECT} ${PROGRAM_FROM}

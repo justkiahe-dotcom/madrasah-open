@@ -255,12 +255,24 @@ Sudah ada:
   Actions sampai seed + login; uji pasang di VPS sungguhan belum dilakukan.
 - Tes server dan CI GitHub Actions.
 
-Belum ada (langkah berikutnya, urut):
+- **Tahun ajaran & semester**: pemilih semester global di header (HP dan PC)
+  untuk melihat semester lampau — jadwal, absensi, jurnal, materi/tugas,
+  CBT, buku nilai/leger/ekspor RDM, portal, dan dashboard mengikuti
+  semester terpilih, dengan banner jelas dan tombol kembali ke semester
+  aktif. Semester lampau **hanya-lihat**: server menolak perubahan data
+  selama melihat semester bukan aktif, kecuali admin membuka kunci semester
+  itu secara eksplisit di menu Sistem. Admin membuat tahun ajaran baru
+  beserta semester ganjil/genap, mengaktifkan semester, dan menjalankan
+  promosi rombel massal (siswa naik kelas, tingkat akhir lulus, riwayat
+  rombel lama tersimpan dan tidak tertimpa).
 
-1. Pilihan semester selain semester aktif di halaman web (server saat ini
-   memakai semester aktif tahun ajaran rombel; belum ada endpoint daftar
-   semester).
-2. Pencatatan zakat fitrah/infak Program Ramadhan (fase 1.5).
+Belum ada:
+
+1. Pencatatan zakat fitrah/infak Program Ramadhan (fase 1.5).
+2. Uji pasang di VPS sungguhan, template RDM asli diterima instalasi RDM,
+   dan madrasah pilot satu semester — versi 1.0.0 berarti lima batch
+   fitur urutan pengembangan selesai dan teruji otomatis, bukan sudah
+   terbukti di madrasah sungguhan.
 
 Modul yang belum dibangun ditandai **pratinjau/segera** di tampilan — bukan
 fitur yang sudah berfungsi.

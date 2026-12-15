@@ -1,5 +1,17 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ApiClientError, apiFetch, apiJson, type Unit, type User } from './api';
+import {
+  ApiClientError,
+  SEMESTERS_CHANGED_EVENT,
+  apiFetch,
+  apiJson,
+  getSelectedSemesterId,
+  semesterLabel,
+  setSelectedSemesterId,
+  type Semester,
+  type SemestersResponse,
+  type Unit,
+  type User,
+} from './api';
 import DataMaster from './DataMaster';
 import { AttendancePage, JournalPage, SchedulePage } from './Akademik';
 import { AssignmentsPage, MaterialsPage } from './Pembelajaran';
@@ -104,6 +116,13 @@ export default function App() {
   const [dashboard, setDashboard] = useState<DashboardData | null>(null);
   const [dashboardError, setDashboardError] = useState('');
   const [unitId, setUnitId] = useState<string | null>(null);
+  const [semesters, setSemesters] = useState<Semester[]>([]);
+  const [activeSemesterId, setActiveSemesterId] = useState<string | null>(null);
+  const [selectedSemesterId, setSelectedSemesterIdState] = useState<string | null>(
+    () => getSelectedSemesterId(),
+  );
+  const [semestersLoading, setSemestersLoading] = useState(false);
+  const [semestersError, setSemestersError] = useState('');
   const [gelap, setGelap] = useState<boolean>(() => {
     const tersimpan = localStorage.getItem('lms-madrasah-tema');
     if (tersimpan) return tersimpan === 'gelap';
@@ -149,10 +168,71 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user]);
 
+  /**
+   * Muat daftar semester setelah login. Bawaan semester aktif; pilihan
+   * tersimpan yang sudah tidak ada di daftar direset ke aktif lalu halaman
+   * dimuat ulang, karena data yang sudah terlanjur dimuat memakai semester
+   * basi itu. Pemuat ulang dari peristiwa admin tidak memuat ulang halaman.
+   */
+  const loadSemesters = useCallback(async (allowReloadOnReset: boolean) => {
+    setSemestersLoading(true);
+    try {
+      const result = await apiFetch<SemestersResponse>('/api/semesters');
+      const list = Array.isArray(result.data) ? result.data : [];
+      const activeId = list.some((item) => item.id === result.activeSemesterId)
+        ? result.activeSemesterId
+        : (list.find((item) => item.isActive)?.id ?? null);
+      setSemesters(list);
+      setActiveSemesterId(activeId);
+      setSemestersError('');
+      const stored = getSelectedSemesterId();
+      if (stored && list.some((item) => item.id === stored)) {
+        setSelectedSemesterIdState(stored);
+      } else if (activeId) {
+        setSelectedSemesterId(activeId);
+        setSelectedSemesterIdState(activeId);
+        if (stored && allowReloadOnReset) window.location.reload();
+      } else {
+        setSelectedSemesterId(null);
+        setSelectedSemesterIdState(null);
+        if (stored && allowReloadOnReset) window.location.reload();
+      }
+    } catch (error) {
+      setSemestersError(
+        error instanceof Error ? error.message : 'Gagal memuat daftar semester.',
+      );
+    } finally {
+      setSemestersLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (user && !user.mustChangePassword) void loadSemesters(true);
+  }, [user, loadSemesters]);
+
+  useEffect(() => {
+    const onSemestersChanged = () => void loadSemesters(false);
+    window.addEventListener(SEMESTERS_CHANGED_EVENT, onSemestersChanged);
+    return () => window.removeEventListener(SEMESTERS_CHANGED_EVENT, onSemestersChanged);
+  }, [loadSemesters]);
+
+  /** Ganti semester terpilih: simpan lalu muat ulang agar semua halaman membacanya. */
+  function changeSemester(id: string) {
+    if (!id || id === selectedSemesterId) return;
+    setSelectedSemesterId(id);
+    setSelectedSemesterIdState(id);
+    window.location.reload();
+  }
+
   async function logout() {
     try {
       await apiJson('/api/auth/logout', 'POST');
     } finally {
+      // Perangkat bersama: pengguna berikutnya mulai dari semester aktif.
+      setSelectedSemesterId(null);
+      setSelectedSemesterIdState(null);
+      setSemesters([]);
+      setActiveSemesterId(null);
       setUser(null);
       setDashboard(null);
       setPage('dashboard');
@@ -274,8 +354,9 @@ export default function App() {
     ...(!isTreasurer
       ? [{ icon: ICONS.moon, label: 'Ramadhan', page: 'ramadhan' as Page, aktif: page === 'ramadhan' }]
       : []),
-    ...((user.role === 'system_admin' || user.role === 'principal' ||
-      (user.role === 'madrasah_admin' && user.unitId === null))
+    // madrasah_admin ikut masuk: pengelolaan tahun ajaran & semester ada di
+    // halaman Sistem (backup/update tetap dibatasi server + UI di sana).
+    ...(['system_admin', 'madrasah_admin', 'principal'].includes(user.role)
       ? [{ icon: ICONS.database, label: 'Sistem & Backup', page: 'system' as Page, aktif: page === 'system' }]
       : []),
   ];
@@ -309,6 +390,11 @@ export default function App() {
 
   const stats = dashboard?.stats ?? { students: 0, teachers: 0, classes: 0, subjects: 0 };
   const unit = dashboard?.unit ?? null;
+  const selectedSemester =
+    semesters.find((item) => item.id === selectedSemesterId) ?? null;
+  const viewingNonActiveSemester = Boolean(
+    selectedSemester && activeSemesterId && selectedSemester.id !== activeSemesterId,
+  );
 
   return (
     <div className="shell">
@@ -386,6 +472,39 @@ export default function App() {
             <span>{dashboard?.institution?.name ?? 'Madrasah Open'}</span>
           </div>
           <div className="topbar-actions">
+            <label className="semester-picker">
+              <span className="semester-picker-label">Semester</span>
+              <select
+                aria-label="Pilih semester"
+                title={
+                  semestersError ||
+                  'Semester yang sedang dilihat di semua halaman'
+                }
+                value={selectedSemesterId ?? ''}
+                disabled={semestersLoading || semesters.length === 0}
+                onChange={(event) => changeSemester(event.target.value)}
+              >
+                {semesters.length === 0 && (
+                  <option value="">
+                    {semestersLoading
+                      ? 'Memuat semester…'
+                      : semestersError
+                        ? 'Semester tidak termuat'
+                        : 'Belum ada semester'}
+                  </option>
+                )}
+                {selectedSemesterId &&
+                  !semesters.some((item) => item.id === selectedSemesterId) && (
+                    <option value={selectedSemesterId}>Memuat semester…</option>
+                  )}
+                {semesters.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {semesterLabel(item)}
+                    {item.isActive ? ' (aktif)' : ''}
+                  </option>
+                ))}
+              </select>
+            </label>
             <button
               type="button"
               className="icon-btn"
@@ -410,6 +529,32 @@ export default function App() {
             </button>
           </div>
         </header>
+
+        {viewingNonActiveSemester && selectedSemester && (
+          <div
+            className={
+              selectedSemester.isUnlocked
+                ? 'semester-banner semester-banner-unlocked'
+                : 'semester-banner'
+            }
+            role="status"
+          >
+            <span className="semester-banner-text">
+              Anda melihat semester <strong>{semesterLabel(selectedSemester)}</strong>{' '}
+              (bukan semester aktif).{' '}
+              {selectedSemester.isUnlocked
+                ? 'Kunci dibuka admin, data bisa diubah.'
+                : 'Data hanya-lihat, kecuali admin membuka kunci.'}
+            </span>
+            <button
+              type="button"
+              className="btn btn-ghost btn-small semester-banner-btn"
+              onClick={() => activeSemesterId && changeSemester(activeSemesterId)}
+            >
+              Kembali ke semester aktif
+            </button>
+          </div>
+        )}
 
         <main className="main">
           {page === 'master' ? (
@@ -543,7 +688,7 @@ export default function App() {
                 <article className="stat">
                   <span className="stat-icon"><Icon path={ICONS.calendar} /></span>
                   <div><strong>{stats.classes}</strong><span>Rombel</span></div>
-                  <small>tahun ajaran aktif</small>
+                  <small>tahun ajaran semester terpilih</small>
                 </article>
                 <article className="stat">
                   <span className="stat-icon"><Icon path={ICONS.award} /></span>

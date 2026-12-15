@@ -4,6 +4,9 @@ import {
   apiJson,
   apiRawFile,
   downloadFile,
+  getSelectedSemesterId,
+  semesterLabel,
+  type SemestersResponse,
   type Unit,
   type User,
 } from './api';
@@ -129,10 +132,10 @@ export interface Selection {
 }
 
 /**
- * Pemilih unit → rombel → mapel → semester aktif.
- * Server belum menyediakan daftar semester, jadi semester yang dipakai adalah
- * semester aktif tahun ajaran rombel (server yang menentukan) — ditampilkan
- * apa adanya, bukan pilihan semu.
+ * Pemilih unit → rombel → mapel. Semester mengikuti pemilih global di header
+ * (api.ts menambahkan semesterId ke setiap GET), jadi rombel yang dimuat
+ * adalah rombel tahun ajaran semester terpilih — tidak ada pemilih semester
+ * kedua di halaman ini agar tidak bertabrakan.
  */
 export function useGradeSelection(user: User, units: Unit[], initialUnitId: string | null) {
   const [unitId, setUnitId] = useState(initialUnitId ?? units[0]?.id ?? '');
@@ -223,6 +226,30 @@ export function SelectionBar({
 }) {
   const { unitId, setUnitId, classId, setClassId, subjectId, setSubjectId, classes, subjects } =
     selection;
+  // Semester hanya ditampilkan (bukan dipilih) di sini: pemilihnya global di
+  // header, dan rombel di atas sudah mengikuti tahun ajaran semester itu.
+  const [semesterText, setSemesterText] = useState('Semester terpilih di header');
+  useEffect(() => {
+    let active = true;
+    apiFetch<SemestersResponse>('/api/semesters')
+      .then((result) => {
+        if (!active) return;
+        const stored = getSelectedSemesterId();
+        const found =
+          result.data.find((item) => item.id === stored) ??
+          result.data.find((item) => item.id === result.activeSemesterId) ??
+          result.data.find((item) => item.isActive);
+        if (found) {
+          setSemesterText(
+            `${semesterLabel(found)}${found.isActive ? ' (aktif)' : ''}`,
+          );
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
   return (
     <div className="grade-selectors" role="group" aria-label="Pilih unit, rombel, mata pelajaran, dan semester">
       <label>
@@ -262,10 +289,13 @@ export function SelectionBar({
         </label>
       )}
       <label>
-        Semester
-        <select value="" onChange={() => undefined} aria-label="Semester aktif" title="Server memakai semester aktif tahun ajaran rombel">
-          <option value="">Semester aktif</option>
-        </select>
+        Semester (di header)
+        <input
+          readOnly
+          value={semesterText}
+          aria-label="Semester terpilih"
+          title="Ganti lewat pemilih semester di header; rombel mengikuti tahun ajaran semester itu"
+        />
       </label>
     </div>
   );
@@ -614,7 +644,7 @@ function StaffGradebookPage({
           <h3>Buku nilai belum bisa dibuka</h3>
           <p>
             {error ||
-              'Anda mungkin bukan pengampu mapel/rombel ini, atau semester aktif belum diatur. Pilih rombel/mapel lain atau hubungi admin.'}
+              'Anda mungkin bukan pengampu mapel/rombel ini, atau semester terpilih belum diatur. Pilih rombel/mapel lain atau hubungi admin.'}
           </p>
           <div className="empty-actions">
             <button type="button" className="btn btn-primary" onClick={() => void load()}>
@@ -2220,7 +2250,7 @@ function LegerView({ classId }: { classId: string }) {
         </button>
       </div>
       <h3 id="leger-rombel" className="leger-title">
-        Leger {s(classInfo.name)} — semua mata pelajaran, semester aktif
+        Leger {s(classInfo.name)} — semua mata pelajaran, semester terpilih
       </h3>
       {subjects.length === 0 ? (
         <div className="empty-state">
@@ -2333,7 +2363,7 @@ function RecapDialog({
               Rata-rata semua mapel: <strong>{fmtScore(num(recap.average))}</strong>
             </p>
             {subjects.length === 0 ? (
-              <p className="panel-note">Belum ada mata pelajaran pada rekap semester aktif.</p>
+              <p className="panel-note">Belum ada mata pelajaran pada rekap semester terpilih.</p>
             ) : (
               <div className="recap-list">
                 {subjects.map((subject) => (
@@ -2404,7 +2434,7 @@ function MyGradesPage({ user }: { user: User }) {
           <h3>Belum ada nilai terbit</h3>
           <p>
             {error ||
-              'Guru belum menerbitkan nilai semester aktif. Nilai akan tampil di sini setelah diterbitkan.'}
+              'Guru belum menerbitkan nilai semester terpilih. Nilai akan tampil di sini setelah diterbitkan.'}
           </p>
           <div className="empty-actions">
             <button type="button" className="btn btn-primary" onClick={() => void load()}>

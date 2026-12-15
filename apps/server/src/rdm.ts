@@ -38,6 +38,7 @@ import {
   teacherTeachesSubjectInUnit,
   unitOrThrow,
 } from './scope';
+import { resolveSemesterFromUrl } from './semester';
 
 /*
  * Ekspor kompatibel template RDM (Rapor Digital Madrasah).
@@ -292,7 +293,8 @@ function pickSheet(
 export async function listRdmTemplates(db: Db, user: CurrentUser, url: URL) {
   assertRdmRole(user);
   const unitId = str(url.searchParams.get('unitId'));
-  const semesterId = nullableStr(url.searchParams.get('semesterId'));
+  const semester = await resolveSemesterFromUrl(db, user, url);
+  const semesterId = semester?.id ?? null;
   const subjectId = nullableStr(url.searchParams.get('subjectId'));
   const params: unknown[] = [];
   const conditions: string[] = [];
@@ -1014,6 +1016,7 @@ const EXPORT_FROM = `FROM rdm_exports re
 
 export async function listRdmExports(db: Db, user: CurrentUser, url: URL) {
   assertRdmRole(user);
+  const semester = await resolveSemesterFromUrl(db, user, url);
   const unitId = str(url.searchParams.get('unitId'));
   const status = nullableStr(url.searchParams.get('status'));
   if (status && status !== 'belum_diunggah' && status !== 'sudah_diunggah') {
@@ -1057,6 +1060,10 @@ export async function listRdmExports(db: Db, user: CurrentUser, url: URL) {
   if (subjectId) {
     params.push(subjectId);
     conditions.push(`re.subject_id = $${params.length}`);
+  }
+  if (semester) {
+    params.push(semester.id);
+    conditions.push(`re.semester_id = $${params.length}`);
   }
   const result = await db.query(
     `SELECT ${EXPORT_SELECT} ${EXPORT_FROM}

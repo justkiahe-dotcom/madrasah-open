@@ -244,6 +244,15 @@ import {
   verifyRamadhanJournal,
 } from './ramadhan';
 import {
+  activateSemester,
+  assertSemesterWritable,
+  createAcademicYear,
+  listSemesters,
+  promoteClasses,
+  setSemesterUnlocked,
+  type SemesterInfo,
+} from './semester';
+import {
   checkForUpdate,
   createBackupForAdmin,
   deleteBackup,
@@ -485,6 +494,7 @@ export function createApp(config: Config, deps: AppDeps = {}): http.Server {
           pathname.startsWith('/api/notifications') ||
           pathname.startsWith('/api/ramadhan') ||
           pathname.startsWith('/api/master/') ||
+          pathname.startsWith('/api/semesters') ||
           pathname.startsWith('/api/system');
         if (!knownApi) {
           throw new ApiError(404, 'not_found', 'Endpoint tidak ditemukan.');
@@ -539,12 +549,70 @@ export function createApp(config: Config, deps: AppDeps = {}): http.Server {
         // Semua endpoint di bawah wajib login dan kata sandi awal sudah diganti.
         const user = await requireUser(database, req);
 
+        // Guard tulis semester terkunci: ubah-data saat memilih semester
+        // non-aktif yang belum dibuka kuncinya ditolak. Tanpa header
+        // x-selected-semester-id perilaku lama persis. Dikecualikan:
+        // auth (di atas), semester itu sendiri, sistem, dan preferensi
+        // notifikasi pribadi.
+        const semesterWriteExempt =
+          pathname.startsWith('/api/semesters') ||
+          pathname.startsWith('/api/system') ||
+          (pathname === '/api/notifications/preferences' &&
+            (method === 'POST' || method === 'PUT'));
+        if (
+          !['GET', 'HEAD', 'OPTIONS'].includes(method) &&
+          !semesterWriteExempt
+        ) {
+          await assertSemesterWritable(
+            database, user, req.headers['x-selected-semester-id'],
+          );
+        }
+
+        // --- Semester & tahun ajaran ---
+        if (pathname === '/api/semesters' && method === 'GET') {
+          sendJson(res, 200, await listSemesters(database, user));
+          return;
+        }
+        if (pathname === '/api/semesters/academic-years' && method === 'POST') {
+          const body = await readJson<Record<string, unknown>>(req);
+          sendJson(res, 201, await createAcademicYear(database, user, body));
+          return;
+        }
+        if (pathname === '/api/semesters/promote' && method === 'POST') {
+          const body = await readJson<Record<string, unknown>>(req);
+          sendJson(res, 200, await promoteClasses(database, user, body));
+          return;
+        }
+        const semesterActivateMatch = pathname.match(
+          /^\/api\/semesters\/([^/]+)\/activate$/,
+        );
+        if (semesterActivateMatch && method === 'POST') {
+          sendJson(
+            res, 200,
+            await activateSemester(database, user, semesterActivateMatch[1]),
+          );
+          return;
+        }
+        const semesterUnlockMatch = pathname.match(
+          /^\/api\/semesters\/([^/]+)\/unlock$/,
+        );
+        if (semesterUnlockMatch && method === 'POST') {
+          const body = await readJson<Record<string, unknown>>(req);
+          sendJson(
+            res, 200,
+            await setSemesterUnlocked(database, user, semesterUnlockMatch[1], body),
+          );
+          return;
+        }
+
         if (pathname === '/api/dashboard' && method === 'GET') {
           const result = await dashboard(database, user, url);
           const unitId = (result.unit as { id?: string } | null)?.id ?? null;
+          const selectedSemester =
+            (result as { selectedSemester?: SemesterInfo }).selectedSemester ?? null;
           sendJson(res, 200, {
             ...result,
-            today: await dashboardToday(database, user, unitId),
+            today: await dashboardToday(database, user, unitId, selectedSemester),
           });
           return;
         }
@@ -1297,12 +1365,12 @@ export function createApp(config: Config, deps: AppDeps = {}): http.Server {
 
         // --- Portal orang tua ---
         if (pathname === '/api/portal/children' && method === 'GET') {
-          sendJson(res, 200, await portalChildren(database, user));
+          sendJson(res, 200, await portalChildren(database, user, url));
           return;
         }
         const portalChildMatch = pathname.match(/^\/api\/portal\/children\/([^/]+)$/);
         if (portalChildMatch && method === 'GET') {
-          sendJson(res, 200, await portalChild(database, user, portalChildMatch[1]));
+          sendJson(res, 200, await portalChild(database, user, portalChildMatch[1], url));
           return;
         }
 

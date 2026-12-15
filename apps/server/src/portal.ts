@@ -36,6 +36,12 @@ import {
   requireTeacherId,
   unitOrThrow,
 } from './scope';
+import {
+  dateInSemesterSql,
+  resolveSemesterFromUrl,
+  timestampInSemesterSql,
+  type SemesterInfo,
+} from './semester';
 
 /*
  * Pengumuman, portal orang tua, dan akun orang tua.
@@ -487,7 +493,11 @@ interface ChildRow {
   is_primary: boolean;
 }
 
-async function childrenOfGuardian(db: Db, guardianId: string): Promise<ChildRow[]> {
+async function childrenOfGuardian(
+  db: Db,
+  guardianId: string,
+  semester?: SemesterInfo | null,
+): Promise<ChildRow[]> {
   const result = await db.query<ChildRow>(
     `SELECT s.id AS student_id, s.full_name, s.nisn, s.nis, s.gender, s.status,
             s.unit_id, u.name AS unit_name, u.level AS unit_level,
@@ -498,12 +508,15 @@ async function childrenOfGuardian(db: Db, guardianId: string): Promise<ChildRow[
      JOIN students s ON s.id = sg.student_id
      JOIN units u ON u.id = s.unit_id
      LEFT JOIN class_students cs
-       ON cs.student_id = s.id AND cs.status = 'active'
+       ON cs.student_id = s.id
+      AND ($2::uuid IS NULL AND cs.status = 'active'
+           OR $2::uuid IS NOT NULL AND cs.class_id IN (
+             SELECT id FROM classes WHERE academic_year_id = $2::uuid))
      LEFT JOIN classes c ON c.id = cs.class_id
      LEFT JOIN teachers t ON t.id = c.homeroom_teacher_id
      WHERE sg.guardian_id = $1
      ORDER BY u.level, s.full_name`,
-    [guardianId],
+    [guardianId, semester?.academicYearId ?? null],
   );
   return result.rows;
 }
@@ -518,22 +531,35 @@ async function childSummary(
   db: Db,
   child: ChildRow,
   detail: boolean,
+  semester?: SemesterInfo | null,
 ): Promise<Record<string, unknown>> {
   const today = todayWib();
   const month = today.slice(0, 7);
 
-  const attendanceToday = await db.query<{ status: string; note: string | null }>(
-    `SELECT status, note FROM attendance_records
-     WHERE student_id = $1 AND attendance_date = $2 AND source = 'daily'`,
-    [child.student_id, today],
-  );
-  const monthRows = await db.query<{ status: string; count: string }>(
-    `SELECT status, count(*) AS count FROM attendance_records
-     WHERE student_id = $1 AND source = 'daily'
-       AND to_char(attendance_date, 'YYYY-MM') = $2
-     GROUP BY status`,
-    [child.student_id, month],
-  );
+  const todayInSemester =
+    !semester || (today >= semester.startsOn && today <= semester.endsOn);
+  const attendanceToday = todayInSemester
+    ? await db.query<{ status: string; note: string | null }>(
+        `SELECT status, note FROM attendance_records
+         WHERE student_id = $1 AND attendance_date = $2 AND source = 'daily'`,
+        [child.student_id, today],
+      )
+    : { rows: [] as Array<{ status: string; note: string | null }> };
+  const monthRows = semester
+    ? await db.query<{ status: string; count: string }>(
+        `SELECT status, count(*) AS count FROM attendance_records
+         WHERE student_id = $1 AND source = 'daily'
+           AND ${dateInSemesterSql('attendance_date', '$2', '$3')}
+         GROUP BY status`,
+        [child.student_id, semester.startsOn, semester.endsOn],
+      )
+    : await db.query<{ status: string; count: string }>(
+        `SELECT status, count(*) AS count FROM attendance_records
+         WHERE student_id = $1 AND source = 'daily'
+           AND to_char(attendance_date, 'YYYY-MM') = $2
+         GROUP BY status`,
+        [child.student_id, month],
+      );
   const monthCounts: Record<string, number> = {
     present: 0, sick: 0, permission: 0, absent: 0, late: 0,
   };
@@ -555,8 +581,12 @@ async function childSummary(
        LEFT JOIN submissions s
          ON s.assignment_id = a.id AND s.student_id = $2
        WHERE a.class_id = $1 AND a.status = 'published' AND s.id IS NULL
+         AND ($3::date IS NULL OR ${timestampInSemesterSql('COALESCE(a.due_at, a.created_at)', '$3', '$4')})
        ORDER BY a.due_at`,
-      [child.class_id, child.student_id],
+      [
+        child.class_id, child.student_id,
+        semester?.startsOn ?? null, semester?.endsOn ?? null,
+      ],
     );
     const list = (unsubmitted.rows as Array<Record<string, unknown>>).map((row) => ({
       ...row,
@@ -579,9 +609,10 @@ async function childSummary(
      JOIN subjects sub ON sub.id = fg.subject_id
      JOIN semesters sem ON sem.id = fg.semester_id
      WHERE fg.student_id = $1 AND fg.published
+       AND ($3::uuid IS NULL OR fg.semester_id = $3::uuid)
      ORDER BY fg.computed_at DESC
      LIMIT $2`,
-    [child.student_id, detail ? 20 : 3],
+    [child.student_id, detail ? 20 : 3, semester?.id ?? null],
   );
   const latestGrades = (grades.rows as Array<Record<string, unknown>>).map((row) => ({
     ...row,
@@ -604,8 +635,9 @@ async function childSummary(
          ON ex.schedule_slot_id = ss.id AND ex.exception_date = $3
        LEFT JOIN teachers sub_t ON sub_t.id = ex.substitute_teacher_id
        WHERE ss.class_id = $1 AND ss.day_of_week = $2
+         AND ($4::uuid IS NULL OR ss.semester_id = $4::uuid)
        ORDER BY ss.start_time, ss.period`,
-      [child.class_id, dayOfWeek(today), today],
+      [child.class_id, dayOfWeek(today), today, semester?.id ?? null],
     );
     scheduleToday = slots.rows;
   }
@@ -655,7 +687,10 @@ async function childSummary(
           }
         : { date: today, status: null, statusLabel: 'Belum dicatat', note: null },
       month: {
-        month,
+        month: semester ? null : month,
+        ...(semester
+          ? { semesterId: semester.id, semesterLabel: semester.label }
+          : {}),
         ...monthCounts,
         recordedDays,
         presentPercent: recordedDays === 0
@@ -665,6 +700,9 @@ async function childSummary(
     },
     assignments,
     latestGrades,
+    ...(semester
+      ? { semesterId: semester.id, selectedSemester: semester }
+      : {}),
     scheduleToday: {
       date: today,
       dayOfWeek: dayOfWeek(today),
@@ -679,8 +717,9 @@ async function childSummary(
       `SELECT to_char(attendance_date, 'YYYY-MM-DD') AS date, status, note
        FROM attendance_records
        WHERE student_id = $1 AND source = 'daily'
+         AND ($2::date IS NULL OR ${dateInSemesterSql('attendance_date', '$2', '$3')})
        ORDER BY attendance_date DESC LIMIT 14`,
-      [child.student_id],
+      [child.student_id, semester?.startsOn ?? null, semester?.endsOn ?? null],
     );
     summary.recentAttendance = (recent.rows as Array<Record<string, unknown>>).map(
       (row) => ({
@@ -697,8 +736,9 @@ async function childSummary(
        JOIN assignments a ON a.id = s.assignment_id
        JOIN subjects sub ON sub.id = a.subject_id
        WHERE s.student_id = $1
+         AND ($2::date IS NULL OR ${timestampInSemesterSql('COALESCE(a.due_at, a.created_at)', '$2', '$3')})
        ORDER BY s.submitted_at DESC LIMIT 5`,
-      [child.student_id],
+      [child.student_id, semester?.startsOn ?? null, semester?.endsOn ?? null],
     );
     summary.recentSubmissions = (submitted.rows as Array<Record<string, unknown>>).map(
       (row) => ({
@@ -712,20 +752,29 @@ async function childSummary(
               to_char(ends_on, 'YYYY-MM-DD') AS "endsOn", reason, status,
               decision_note AS "decisionNote", created_at AS "createdAt"
        FROM leave_requests WHERE student_id = $1
+         AND ($2::date IS NULL OR (starts_on <= $3::date AND ends_on >= $2::date))
        ORDER BY created_at DESC LIMIT 5`,
-      [child.student_id],
+      [child.student_id, semester?.startsOn ?? null, semester?.endsOn ?? null],
     );
     summary.recentLeaveRequests = leaves.rows;
   }
   return summary;
 }
 
-export async function portalChildren(db: Db, user: CurrentUser) {
+export async function portalChildren(
+  db: Db,
+  user: CurrentUser,
+  url?: URL,
+) {
   const guardian = await requireGuardianRecord(db, user);
-  const children = await childrenOfGuardian(db, guardian.id);
+  const semester = url ? await resolveSemesterFromUrl(db, user, url) : null;
+  const children = await childrenOfGuardian(db, guardian.id, semester);
   const data: Array<Record<string, unknown>> = [];
+  const seen = new Set<string>();
   for (const child of children) {
-    data.push(await childSummary(db, child, false));
+    if (seen.has(child.student_id)) continue;
+    seen.add(child.student_id);
+    data.push(await childSummary(db, child, false, semester));
   }
   const announcementMap = new Map<string, Record<string, unknown>>();
   for (const child of data) {
@@ -745,15 +794,24 @@ export async function portalChildren(db: Db, user: CurrentUser) {
     today: todayWib(),
     data,
     announcements,
+    ...(semester
+      ? { semesterId: semester.id, selectedSemester: semester }
+      : {}),
   };
 }
 
-export async function portalChild(db: Db, user: CurrentUser, studentId: string) {
+export async function portalChild(
+  db: Db,
+  user: CurrentUser,
+  studentId: string,
+  url?: URL,
+) {
   const guardian = await requireGuardianRecord(db, user);
+  const semester = url ? await resolveSemesterFromUrl(db, user, url) : null;
   if (!isUuid(studentId)) {
     throw new ApiError(404, 'not_found', 'Data anak tidak ditemukan.');
   }
-  const children = await childrenOfGuardian(db, guardian.id);
+  const children = await childrenOfGuardian(db, guardian.id, semester);
   const child = children.find((item) => item.student_id === studentId);
   if (!child) {
     // Pola yang sama dengan izin/tugas: anak orang lain ditolak 403.
@@ -766,7 +824,10 @@ export async function portalChild(db: Db, user: CurrentUser, studentId: string) 
       phoneWhatsapp: guardian.phone_whatsapp,
     },
     today: todayWib(),
-    data: await childSummary(db, child, true),
+    data: await childSummary(db, child, true, semester),
+    ...(semester
+      ? { semesterId: semester.id, selectedSemester: semester }
+      : {}),
   };
 }
 

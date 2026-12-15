@@ -129,7 +129,9 @@ export default function DataMaster({
   }, [load]);
 
   useEffect(() => {
-    // Pilihan rombel dan wali kelas untuk dialog siswa/rombel.
+    // Pilihan rombel dan wali kelas untuk dialog siswa/rombel. Rombel
+    // mengikuti semester terpilih global di header (api.ts menambahkan
+    // semesterId ke GET ini), sama seperti daftar rombel di tab Rombel.
     apiFetch<ListResponse>('/api/classes?pageSize=100')
       .then((result) => setClasses(result.data))
       .catch(() => setClasses([]));
