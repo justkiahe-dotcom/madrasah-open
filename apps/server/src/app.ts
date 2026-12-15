@@ -182,6 +182,13 @@ import {
   uploadRdmTemplate,
 } from './rdm';
 import { requireRole } from './auth';
+import {
+  createAccount,
+  listAccounts,
+  resetAccountPassword,
+  revokeAccountSessions,
+  updateAccount,
+} from './accounts';
 import { institutionOrThrow } from './master';
 import {
   createAnnouncement,
@@ -1215,6 +1222,44 @@ export function createApp(config: Config, deps: AppDeps = {}): http.Server {
         const portalChildMatch = pathname.match(/^\/api\/portal\/children\/([^/]+)$/);
         if (portalChildMatch && method === 'GET') {
           sendJson(res, 200, await portalChild(database, user, portalChildMatch[1]));
+          return;
+        }
+
+        // --- Manajemen akun (admin) ---
+        if (pathname === '/api/master/accounts' && method === 'GET') {
+          sendJson(res, 200, await listAccounts(database, user, url));
+          return;
+        }
+        if (pathname === '/api/master/accounts' && method === 'POST') {
+          const body = await readJson<Record<string, unknown>>(req);
+          sendJson(res, 201, { data: await createAccount(database, user, body) });
+          return;
+        }
+        const accountResetMatch = pathname.match(
+          /^\/api\/master\/accounts\/([^/]+)\/reset-password$/,
+        );
+        if (accountResetMatch && method === 'POST') {
+          const body = await readJson<Record<string, unknown>>(req);
+          sendJson(res, 200, {
+            data: await resetAccountPassword(database, user, accountResetMatch[1], body),
+          });
+          return;
+        }
+        const accountRevokeMatch = pathname.match(
+          /^\/api\/master\/accounts\/([^/]+)\/revoke-sessions$/,
+        );
+        if (accountRevokeMatch && method === 'POST') {
+          sendJson(res, 200, {
+            data: await revokeAccountSessions(database, user, accountRevokeMatch[1]),
+          });
+          return;
+        }
+        const accountMatch = pathname.match(/^\/api\/master\/accounts\/([^/]+)$/);
+        if (accountMatch && method === 'PUT') {
+          const body = await readJson<Record<string, unknown>>(req);
+          sendJson(res, 200, {
+            data: await updateAccount(database, user, accountMatch[1], body),
+          });
           return;
         }
 

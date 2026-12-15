@@ -289,6 +289,19 @@ Data contoh (fiktif) hanya dimasukkan bila diminta, tidak otomatis:
 docker compose exec app npm run db:seed --workspace=@madrasah-open/server
 ```
 
+Admin dapat mengelola akun lewat API `/api/master/accounts`: membuat akun
+guru/siswa/orang tua/staf, menautkannya ke data guru/siswa/orang tua,
+mengubah peran/unit, menonaktifkan akun, mereset kata sandi, dan mencabut
+semua sesi. Kata sandi sementara yang dibuat server hanya tampil sekali pada
+respons pembuatan/reset dan pengguna wajib menggantinya saat masuk.
+
+Bila admin terkunci, reset dari server dengan `RESET_ADMIN_USERNAME` dan
+`RESET_ADMIN_PASSWORD`, lalu hapus variabel kata sandi itu setelah selesai:
+
+```bash
+docker compose exec -e RESET_ADMIN_USERNAME=admin -e RESET_ADMIN_PASSWORD='kata-sandi-baru-minimal-12' app npm run db:reset-admin --workspace=@madrasah-open/server
+```
+
 Data contoh membuat akun admin demo `admin` dengan kata sandi
 `admin-demo-123`. Saat pertama masuk, aplikasi **memaksa kata sandi itu
 diganti**. Akun ini **hanya untuk mencoba di lokal/demo** dan tetap wajib
