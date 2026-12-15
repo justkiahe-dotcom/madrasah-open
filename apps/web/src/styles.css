@@ -2931,3 +2931,305 @@ html[data-theme='dark'] .slot-time { color: #9fe3c0; }
 .portal-panel > header { margin-bottom: 0; flex-wrap: wrap; }
 .portal-panel .panel-note { margin: 0; }
 .notif-form .panel-note { margin: 0; }
+
+/* ---------- Program Ramadhan ---------- */
+.ramadhan { min-width: 0; }
+.ramadhan-filters { align-items: flex-end; }
+.ramadhan-program-select { flex: 1 1 320px; }
+.ramadhan-hero {
+  display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between;
+  gap: 18px; padding: clamp(20px, 3vw, 30px); border-radius: 24px; color: #eaf4ee;
+  background:
+    radial-gradient(560px 240px at 88% -30%, rgba(201, 150, 46, 0.42), transparent 62%),
+    radial-gradient(420px 220px at -8% 115%, rgba(23, 128, 92, 0.5), transparent 60%),
+    linear-gradient(135deg, var(--emerald-800), var(--emerald-950));
+  box-shadow: var(--shadow-lg);
+}
+.ramadhan-hero-main { flex: 1 1 420px; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.ramadhan-hero-eyebrow {
+  margin: 0; color: #f3d894; font-weight: 800; letter-spacing: 0.08em;
+  text-transform: uppercase; font-size: 0.8rem; overflow-wrap: anywhere;
+}
+.ramadhan-hero h3 { margin: 0; font-size: clamp(1.5rem, 3vw, 2.1rem); line-height: 1.15; overflow-wrap: anywhere; }
+.ramadhan-hero-period { margin: 0; color: #b9d6c5; overflow-wrap: anywhere; }
+.ramadhan-hero .chip { background: rgba(255, 255, 255, 0.12); border-color: rgba(255, 255, 255, 0.28); color: #eaf4ee; }
+.ramadhan-hero-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.ramadhan-hero-actions .btn-ghost { background: rgba(255, 255, 255, 0.1); border-color: rgba(255, 255, 255, 0.3); color: #fff; }
+.ramadhan-hero-actions .btn-danger { color: #ffb4ab; }
+.ramadhan-phases {
+  list-style: none; margin: 8px 0 0; padding: 0;
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr)); gap: 10px;
+}
+.ramadhan-phases li {
+  display: flex; flex-direction: column; gap: 2px; min-width: 0;
+  padding: 11px 14px; border-radius: 14px;
+  background: rgba(255, 255, 255, 0.09); border: 1px solid rgba(255, 255, 255, 0.18);
+  border-left: 5px solid var(--gold-500);
+}
+.ramadhan-phases li.phase-mandiri { border-left-color: #7cc7a5; }
+.ramadhan-phases li.phase-libur { border-left-color: #f3d894; }
+.ramadhan-phases li.phase-masuk { border-left-color: #9fd8ff; }
+.ramadhan-phases strong { overflow-wrap: anywhere; }
+.ramadhan-phases small { color: #b9d6c5; overflow-wrap: anywhere; }
+
+.ramadhan-day { display: flex; flex-direction: column; gap: 12px; }
+.ramadhan-day-title { margin: 6px 0 0; font-size: 1.05rem; overflow-wrap: anywhere; }
+.ramadhan-event-grid, .ramadhan-group-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr));
+  gap: 16px; align-items: stretch;
+}
+.ramadhan-event, .ramadhan-group {
+  display: flex; flex-direction: column; gap: 8px; min-width: 0;
+  padding: 20px; border-radius: var(--radius);
+  background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow);
+}
+.ramadhan-event-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.ramadhan-event-time {
+  margin-left: auto; flex: none; font-weight: 800; font-variant-numeric: tabular-nums;
+  color: var(--emerald-800); background: var(--emerald-50);
+  border: 1px solid var(--emerald-100); border-radius: 10px; padding: 4px 10px; font-size: 0.86rem;
+}
+html[data-theme='dark'] .ramadhan-event-time { color: #9fe3c0; }
+.ramadhan-event h4, .ramadhan-group h4 { margin: 0; font-size: 1.12rem; line-height: 1.35; overflow-wrap: anywhere; }
+.ramadhan-event-theme { margin: 0; color: var(--gold-600); font-weight: 700; overflow-wrap: anywhere; }
+html[data-theme='dark'] .ramadhan-event-theme { color: #f3d894; }
+.ramadhan-meta { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; color: var(--muted); overflow-wrap: anywhere; }
+.ramadhan-event-desc { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ramadhan-event-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; padding-top: 10px; }
+
+.ramadhan-phase-editor {
+  display: flex; flex-direction: column; gap: 12px; margin: 0;
+  padding: 16px; border: 1px solid var(--border); border-radius: 14px; min-width: 0;
+}
+.ramadhan-phase-editor legend { padding: 0 6px; font-weight: 750; }
+.ramadhan-phase-editor .btn { align-self: flex-start; }
+.ramadhan-phase-row {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr));
+  gap: 12px; align-items: end; padding: 12px; border-radius: 12px;
+  background: var(--emerald-50); border: 1px solid var(--border);
+}
+.ramadhan-phase-row .btn { justify-self: start; }
+
+.ramadhan-roster-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+}
+.ramadhan-roster { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.ramadhan-roster li {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 16px;
+  align-items: center; padding: 14px 0; border-bottom: 1px solid var(--border); min-width: 0;
+}
+.ramadhan-roster li:last-child { border-bottom: 0; }
+.ramadhan-roster-name { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ramadhan-roster-name small { color: var(--muted); font-weight: 650; }
+.ramadhan-roster .roster-note { grid-column: 1 / -1; }
+.ramadhan-track-select { margin-top: 6px; max-width: 240px; }
+.ramadhan-track-select select { min-height: 40px; padding: 7px 12px; }
+/* Berhalangan netral: abu lembut, bukan warna hukuman. */
+.status-btn.aktif.ramadhan-st-hadir { background: var(--emerald-700); border-color: var(--emerald-700); color: #fff; }
+.status-btn.aktif.ramadhan-st-izin { background: var(--izin); border-color: var(--izin); color: #fff; }
+.status-btn.aktif.ramadhan-st-sakit { background: var(--gold-600); border-color: var(--gold-600); color: #fff; }
+.status-btn.aktif.ramadhan-st-alpa { background: var(--error); border-color: var(--error); color: #fff; }
+.status-btn.aktif.ramadhan-st-berhalangan { background: var(--surface-2); border-color: var(--muted); color: var(--ink); }
+.count-chip.ramadhan-count-hadir { color: var(--emerald-700); background: var(--emerald-100); }
+html[data-theme='dark'] .count-chip.ramadhan-count-hadir { color: #9fe3c0; }
+.count-chip.ramadhan-count-izin { color: #2f5f8f; background: color-mix(in srgb, var(--izin) 16%, var(--surface)); }
+.count-chip.ramadhan-count-sakit { color: #8a5a12; background: var(--gold-100); }
+.count-chip.ramadhan-count-alpa { color: var(--error); background: color-mix(in srgb, var(--error) 10%, var(--surface)); }
+.count-chip.ramadhan-count-berhalangan { color: var(--muted); background: var(--surface-2); }
+
+.ramadhan-checklist { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.ramadhan-checklist ul {
+  list-style: none; margin: 0; padding: 4px; max-height: 280px; overflow-y: auto;
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); gap: 4px;
+  border: 1px solid var(--border); border-radius: 12px; background: var(--surface);
+}
+.ramadhan-checklist li { min-width: 0; }
+.ramadhan-checklist .check-label {
+  display: flex; width: 100%; padding: 8px 10px; border-radius: 10px; min-width: 0;
+}
+.ramadhan-checklist .check-label:hover { background: var(--emerald-50); }
+.ramadhan-check-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
+.ramadhan-check-text small { color: var(--muted); font-weight: 650; }
+.ramadhan-subhead-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+}
+.ramadhan-subhead-row h4 { margin: 0; min-width: 0; }
+.ramadhan-add-members { display: flex; flex-direction: column; gap: 12px; margin: 12px 0; }
+.ramadhan-add-members .btn { align-self: flex-start; }
+.ramadhan-record-form {
+  display: flex; flex-direction: column; gap: 12px;
+  padding: 16px; border-radius: 14px; background: var(--emerald-50); border: 1px solid var(--border);
+}
+.ramadhan-record-form h4 { margin: 0; }
+.ramadhan-record-grid, .ramadhan-journal-grid { padding: 0; }
+.ramadhan-record-form .btn { align-self: flex-start; }
+
+/* Jurnal mutaba'ah */
+.ramadhan-privacy {
+  padding: 12px 16px; border-radius: 13px; margin: 0;
+  background: var(--gold-100); border: 1px solid color-mix(in srgb, var(--gold-500) 45%, var(--border));
+  color: var(--ink);
+}
+.ramadhan-journal-form { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+.ramadhan-choice {
+  display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;
+  padding: 12px 14px; border-radius: 14px; background: var(--emerald-50); border: 1px solid var(--border);
+}
+.ramadhan-choice-label { font-weight: 800; min-width: 0; overflow-wrap: anywhere; }
+.ramadhan-choice-buttons { justify-content: flex-end; }
+.status-btn.aktif.ramadhan-choice-penuh,
+.status-btn.aktif.ramadhan-choice-jamaah { background: var(--emerald-700); border-color: var(--emerald-700); color: #fff; }
+.status-btn.aktif.ramadhan-choice-setengah,
+.status-btn.aktif.ramadhan-choice-sendiri { background: var(--gold-500); border-color: var(--gold-500); color: #fff; }
+.status-btn.aktif.ramadhan-choice-berhalangan { background: var(--surface-2); border-color: var(--muted); color: var(--ink); }
+.status-btn.aktif.ramadhan-choice-tidak { background: var(--muted); border-color: var(--muted); color: #fff; }
+.ramadhan-prayers {
+  display: flex; flex-direction: column; gap: 10px; margin: 0;
+  padding: 16px; border: 1px solid var(--border); border-radius: 14px; min-width: 0;
+}
+.ramadhan-prayers legend { padding: 0 6px; font-weight: 800; }
+.ramadhan-tarawih, .ramadhan-good-deeds {
+  display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+  padding: 14px 16px; border-radius: 14px; background: var(--emerald-50); border: 1px solid var(--border);
+}
+.ramadhan-tarawih .check-label, .ramadhan-good-deeds .check-label { font-size: 1rem; font-weight: 750; }
+.ramadhan-rakaat { flex: 0 1 240px; }
+.ramadhan-journal-save { align-self: flex-start; min-height: 52px; padding-inline: 28px; }
+.ramadhan-verify {
+  display: flex; flex-direction: column; gap: 10px;
+  padding: 18px; border-radius: 16px;
+  background: var(--emerald-50); border: 1px solid var(--emerald-100);
+}
+.ramadhan-verify h3 { margin: 0; }
+.ramadhan-verify .panel-note { margin: 0; }
+.ramadhan-verify-row { display: flex; gap: 12px; flex-wrap: wrap; align-items: stretch; }
+.ramadhan-verify-note { flex: 1 1 260px; }
+.ramadhan-verify-row .btn { min-height: 52px; }
+.ramadhan-journal-history {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr));
+  gap: 18px; align-items: start;
+}
+.ramadhan-journal-history h3 { margin: 0 0 6px; overflow-wrap: anywhere; }
+.ramadhan-teacher-journal { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+
+/* Rekap */
+.ramadhan-totals { flex-wrap: wrap; }
+.ramadhan-table-wrap {
+  overflow-x: auto; border-radius: var(--radius);
+  border: 1px solid var(--border); background: var(--surface);
+  scrollbar-width: thin;
+}
+.ramadhan-table-wrap::-webkit-scrollbar { height: 12px; }
+.ramadhan-table-wrap::-webkit-scrollbar-thumb { background: var(--border); border-radius: 999px; }
+.ramadhan-table { min-width: 1180px; }
+.ramadhan-table td { font-variant-numeric: tabular-nums; }
+.ramadhan-track-inline { min-height: 38px; padding: 6px 10px; width: auto; }
+.ramadhan-recap-cards { display: none; }
+.ramadhan-recap-card {
+  display: flex; flex-direction: column; gap: 10px; min-width: 0;
+  padding: 18px; border-radius: var(--radius);
+  background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow);
+}
+.ramadhan-recap-card header {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0;
+}
+.ramadhan-recap-card small { color: var(--muted); font-weight: 650; }
+.ramadhan-recap-stats {
+  list-style: none; margin: 0; padding: 0;
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(min(150px, 100%), 1fr)); gap: 8px;
+}
+.ramadhan-recap-stats li {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0;
+  padding: 8px 11px; border-radius: 11px; background: var(--emerald-50); border: 1px solid var(--border);
+}
+.ramadhan-recap-stats span { color: var(--muted); font-weight: 650; font-size: 0.86rem; overflow-wrap: anywhere; }
+
+/* Sertifikat */
+.ramadhan-certificate {
+  border-radius: 18px; padding: clamp(10px, 2vw, 18px);
+  background: linear-gradient(150deg, #fdf6df, #fffefa 55%, #eef7f1);
+  border: 2px solid var(--gold-500);
+  box-shadow: var(--shadow);
+  color: #17251e;
+}
+.ramadhan-cert-inner {
+  display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px;
+  padding: clamp(24px, 4vw, 44px);
+  border: 1px solid color-mix(in srgb, var(--gold-500) 65%, transparent);
+  border-radius: 12px;
+  background:
+    radial-gradient(520px 200px at 50% -12%, rgba(201, 150, 46, 0.22), transparent 65%),
+    #fffefa;
+}
+.ramadhan-cert-institution {
+  margin: 0; font-weight: 850; letter-spacing: 0.1em; text-transform: uppercase;
+  color: var(--emerald-800); overflow-wrap: anywhere;
+}
+.ramadhan-cert-unit { margin: 0; color: #5d6f64; font-weight: 700; overflow-wrap: anywhere; }
+.ramadhan-cert-inner h3 {
+  margin: 14px 0 0; font-size: clamp(1.7rem, 4vw, 2.5rem); line-height: 1.15;
+  color: var(--emerald-900); overflow-wrap: anywhere;
+}
+.ramadhan-cert-program { margin: 0; color: var(--gold-600); font-weight: 800; overflow-wrap: anywhere; }
+.ramadhan-cert-given { margin: 18px 0 0; color: #5d6f64; font-weight: 650; }
+.ramadhan-cert-name {
+  margin: 0; font-size: clamp(1.8rem, 4.5vw, 2.8rem); font-weight: 900; line-height: 1.15;
+  color: var(--emerald-950); overflow-wrap: anywhere;
+  border-bottom: 2px solid var(--gold-500); padding-bottom: 8px;
+}
+.ramadhan-cert-class { margin: 0; color: #5d6f64; font-weight: 750; }
+.ramadhan-cert-text { margin: 10px auto 0; max-width: 620px; color: #33463b; overflow-wrap: anywhere; }
+.ramadhan-cert-summary {
+  list-style: none; margin: 18px 0 0; padding: 0; width: 100%; max-width: 640px;
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); gap: 10px;
+}
+.ramadhan-cert-summary li {
+  display: flex; flex-direction: column; gap: 2px; padding: 11px 13px; border-radius: 12px;
+  background: #eef7f1; border: 1px solid #dcefe4;
+}
+.ramadhan-cert-summary span { color: #5d6f64; font-weight: 650; font-size: 0.85rem; overflow-wrap: anywhere; }
+.ramadhan-cert-summary b { color: var(--emerald-900); font-size: 1.05rem; }
+.ramadhan-cert-signatures {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
+  gap: 28px; width: 100%; max-width: 640px; margin-top: 34px;
+}
+.ramadhan-cert-signatures > div { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.ramadhan-cert-signatures span { font-weight: 800; color: var(--emerald-900); }
+.ramadhan-cert-signatures i {
+  display: block; width: 100%; max-width: 220px; height: 64px;
+  border-bottom: 1.5px solid #9db8a9;
+}
+.ramadhan-cert-signatures small { color: #5d6f64; }
+
+@media (max-width: 860px) {
+  .ramadhan-hero { flex-direction: column; }
+  .ramadhan-hero-actions { width: 100%; }
+  .ramadhan-hero-actions .btn { flex: 1 1 150px; min-height: 50px; white-space: normal; text-align: center; }
+  .ramadhan-event-actions .btn { flex: 1 1 140px; min-height: 48px; white-space: normal; text-align: center; }
+  .ramadhan-roster li { grid-template-columns: 1fr; }
+  .ramadhan-roster .status-buttons { justify-content: flex-start; }
+  .ramadhan-roster .status-btn { flex: 1 1 100px; }
+  .ramadhan-choice { flex-direction: column; align-items: stretch; }
+  .ramadhan-choice-buttons { justify-content: stretch; }
+  .ramadhan-choice-buttons .status-btn { flex: 1 1 120px; min-height: 50px; }
+  .ramadhan-journal-save { align-self: stretch; }
+  .ramadhan-verify-row .btn { flex: 1 1 100%; white-space: normal; text-align: center; }
+  .ramadhan-table-wrap { display: none; }
+  .ramadhan-recap-cards { display: flex; flex-direction: column; gap: 14px; }
+  .ramadhan-recap-card .btn { min-height: 50px; }
+  .ramadhan-record-form .btn, .ramadhan-add-members .btn { align-self: stretch; min-height: 50px; }
+  .ramadhan-filters .select-field { flex: 1 1 100%; }
+}
+
+/* Cetak sertifikat: hanya sertifikat yang tercetak. */
+@media print {
+  body.printing-cert * { visibility: hidden; }
+  body.printing-cert .ramadhan-certificate,
+  body.printing-cert .ramadhan-certificate * { visibility: visible; }
+  body.printing-cert .ramadhan-certificate {
+    position: absolute; inset: 0 auto auto 0; width: 100%;
+    box-shadow: none; border-radius: 0;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
+  @page { size: A4 portrait; margin: 12mm; }
+}

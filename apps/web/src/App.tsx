@@ -7,6 +7,7 @@ import { BankSoalPage } from './BankSoal';
 import { ExamsPage } from './Cbt';
 import { BukuNilaiPage } from './BukuNilai';
 import { EksporRdmPage } from './EksporRdm';
+import { RamadhanPage } from './Ramadhan';
 import {
   AnnouncementsPage,
   DashboardAnnouncements,
@@ -49,7 +50,7 @@ const ICONS = {
 };
 
 const MODUL = [
-  { icon: ICONS.moon, judul: 'Program Ramadhan', isi: "Mode Ramadhan, agenda pesantren kilat, jurnal mutaba'ah dengan verifikasi orang tua, rekap dan sertifikat." },
+  { icon: ICONS.moon, judul: 'Program Ramadhan', isi: "Agenda pesantren kilat per fase, kelompok tadarus, jurnal mutaba'ah dengan verifikasi orang tua dan antrean offline, rekap, ekspor, dan sertifikat cetak." },
 ];
 
 type Page =
@@ -66,7 +67,8 @@ type Page =
   | 'rdm'
   | 'portal'
   | 'announcements'
-  | 'notifications';
+  | 'notifications'
+  | 'ramadhan';
 
 interface DashboardData {
   institution: { id: string; name: string } | null;
@@ -267,7 +269,9 @@ export default function App() {
           },
         ]
       : []),
-    { icon: ICONS.moon, label: 'Ramadhan', segera: true },
+    ...(!isTreasurer
+      ? [{ icon: ICONS.moon, label: 'Ramadhan', page: 'ramadhan' as Page, aktif: page === 'ramadhan' }]
+      : []),
   ];
   const bottomMenu: Array<{ icon: string; label: string; page: Page }> = isGuardian
     ? [
@@ -367,7 +371,9 @@ export default function App() {
                                       ? 'Pengumuman'
                                       : page === 'notifications'
                                         ? 'Notifikasi WhatsApp'
-                                        : 'CBT — Ujian'}
+                                        : page === 'ramadhan'
+                                          ? 'Program Ramadhan'
+                                          : 'CBT — Ujian'}
             </strong>
             <span>{dashboard?.institution?.name ?? 'Madrasah Open'}</span>
           </div>
@@ -432,6 +438,8 @@ export default function App() {
             />
           ) : page === 'notifications' ? (
             <NotificationsPage user={user} />
+          ) : page === 'ramadhan' ? (
+            <RamadhanPage user={user} units={dashboard?.units ?? []} initialUnitId={unitId} />
           ) : (
             <>
               <section className="hero">
@@ -640,8 +648,8 @@ export default function App() {
 
               <section aria-labelledby="modul">
                 <div className="section-head">
-                  <h2 id="modul">Modul berikutnya</h2>
-                  <span className="demo-chip">pratinjau — belum dibangun</span>
+                  <h2 id="modul">Program Ramadhan</h2>
+                  <span className="demo-chip">berjalan</span>
                 </div>
                 <div className="modules">
                   {MODUL.map((modul) => (
@@ -649,6 +657,11 @@ export default function App() {
                       <span className="module-icon"><Icon path={modul.icon} /></span>
                       <h3>{modul.judul}</h3>
                       <p>{modul.isi}</p>
+                      {!isTreasurer && (
+                        <button type="button" className="btn btn-primary" onClick={() => setPage('ramadhan')}>
+                          Buka Program Ramadhan
+                        </button>
+                      )}
                     </article>
                   ))}
                 </div>
@@ -671,8 +684,12 @@ export default function App() {
                     notifikasi WhatsApp (antrean + konektor gateway pilihan
                     madrasah) juga sudah berfungsi; tanpa gateway yang diatur
                     admin, pesan WhatsApp tetap antre dan dinyatakan apa
-                    adanya. Program Ramadhan masih pratinjau — belum dibangun,
-                    tidak pura-pura berfungsi.
+                    adanya. Program Ramadhan juga sudah berfungsi: program per
+                    unit dengan fase dan templat jenjang, agenda pesantren
+                    kilat dengan absensi dan pengingat WhatsApp, kelompok
+                    tadarus, jurnal mutaba'ah (termasuk antrean offline dan
+                    verifikasi pekanan orang tua), rekap, ekspor, dan
+                    sertifikat cetak — tanpa peringkat atau skor kesalehan.
                   </p>
                 </div>
               </section>

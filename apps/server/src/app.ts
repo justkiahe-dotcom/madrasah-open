@@ -182,7 +182,6 @@ import {
   uploadRdmTemplate,
 } from './rdm';
 import { requireRole } from './auth';
-import { isPathInside } from './paths';
 import { institutionOrThrow } from './master';
 import {
   createAnnouncement,
@@ -204,6 +203,36 @@ import {
   updateNotificationPreferences,
   updateNotificationSettings,
 } from './notifications';
+import {
+  addRamadhanGroupMembers,
+  applyRamadhanTemplate,
+  createRamadhanEvent,
+  createRamadhanGroup,
+  createRamadhanProgram,
+  createRamadhanTadarusRecord,
+  deleteRamadhanEvent,
+  deleteRamadhanGroup,
+  deleteRamadhanProgram,
+  exportRamadhanAttendance,
+  exportRamadhanRecap,
+  getRamadhanCertificate,
+  getRamadhanEventAttendance,
+  getRamadhanGroup,
+  getRamadhanJournal,
+  getRamadhanJournalClass,
+  getRamadhanProgram,
+  getRamadhanRecap,
+  listRamadhanPrograms,
+  notifyRamadhanEvent,
+  removeRamadhanGroupMember,
+  saveRamadhanEventAttendance,
+  saveRamadhanJournal,
+  setRamadhanParticipant,
+  updateRamadhanEvent,
+  updateRamadhanGroup,
+  updateRamadhanProgram,
+  verifyRamadhanJournal,
+} from './ramadhan';
 
 const MIME_TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -229,7 +258,7 @@ function serveStatic(config: Config, urlPath: string, res: http.ServerResponse):
 
   const requested = urlPath === '/' ? '/index.html' : urlPath;
   const filePath = path.normalize(path.join(config.webDist, requested));
-  if (!isPathInside(config.webDist, filePath)) {
+  if (!filePath.startsWith(path.normalize(config.webDist))) {
     sendError(res, new ApiError(403, 'forbidden', 'Akses ditolak.'));
     return true;
   }
@@ -340,7 +369,7 @@ export function createApp(config: Config, deps: AppDeps = {}): http.Server {
       const url = new URL(req.url ?? '/', 'http://localhost');
       const pathname = decodeURIComponent(url.pathname);
       const method = req.method ?? 'GET';
-      const secure = isSecureRequest(req, config.cookieSecure, config.trustProxy);
+      const secure = isSecureRequest(req, config.cookieSecure);
 
       if (pathname === '/health' || pathname === '/api/info') {
         if (method !== 'GET') {
@@ -398,6 +427,7 @@ export function createApp(config: Config, deps: AppDeps = {}): http.Server {
           pathname.startsWith('/api/announcements') ||
           pathname.startsWith('/api/portal') ||
           pathname.startsWith('/api/notifications') ||
+          pathname.startsWith('/api/ramadhan') ||
           pathname.startsWith('/api/master/');
         if (!knownApi) {
           throw new ApiError(404, 'not_found', 'Endpoint tidak ditemukan.');
@@ -413,7 +443,6 @@ export function createApp(config: Config, deps: AppDeps = {}): http.Server {
             body.username,
             body.password,
             config.sessionTtlDays,
-            config.trustProxy,
           );
           sendJson(res, 200, { user: publicUser(user) }, {
             'Set-Cookie': sessionCookie(token, config.sessionTtlDays, secure),
@@ -1240,6 +1269,159 @@ export function createApp(config: Config, deps: AppDeps = {}): http.Server {
         if (pathname === '/api/notifications/preferences' && method === 'PUT') {
           const body = await readJson<Record<string, unknown>>(req);
           sendJson(res, 200, await updateNotificationPreferences(database, user, body));
+          return;
+        }
+
+        // --- Program Ramadhan ---
+        if (pathname === '/api/ramadhan/programs' && method === 'GET') {
+          sendJson(res, 200, await listRamadhanPrograms(database, user, url));
+          return;
+        }
+        if (pathname === '/api/ramadhan/programs' && method === 'POST') {
+          const body = await readJson<Record<string, unknown>>(req);
+          sendJson(res, 201, await createRamadhanProgram(database, user, body));
+          return;
+        }
+        const ramadhanTemplateMatch = pathname.match(
+          /^\/api\/ramadhan\/programs\/([^/]+)\/apply-template$/,
+        );
+        if (ramadhanTemplateMatch && method === 'POST') {
+          sendJson(res, 200, await applyRamadhanTemplate(database, user, ramadhanTemplateMatch[1]));
+          return;
+        }
+        const ramadhanProgramMatch = pathname.match(
+          /^\/api\/ramadhan\/programs\/([^/]+)$/,
+        );
+        if (ramadhanProgramMatch && method === 'GET') {
+          sendJson(res, 200, await getRamadhanProgram(database, user, ramadhanProgramMatch[1]));
+          return;
+        }
+        if (ramadhanProgramMatch && method === 'PUT') {
+          const body = await readJson<Record<string, unknown>>(req);
+          sendJson(res, 200, await updateRamadhanProgram(database, user, ramadhanProgramMatch[1], body));
+          return;
+        }
+        if (ramadhanProgramMatch && method === 'DELETE') {
+          sendJson(res, 200, await deleteRamadhanProgram(database, user, ramadhanProgramMatch[1]));
+          return;
+        }
+        if (pathname === '/api/ramadhan/events' && method === 'POST') {
+          const body = await readJson<Record<string, unknown>>(req);
+          sendJson(res, 201, await createRamadhanEvent(database, user, body));
+          return;
+        }
+        const ramadhanEventAttendanceMatch = pathname.match(
+          /^\/api\/ramadhan\/events\/([^/]+)\/attendance$/,
+        );
+        if (ramadhanEventAttendanceMatch && method === 'GET') {
+          sendJson(res, 200, await getRamadhanEventAttendance(database, user, ramadhanEventAttendanceMatch[1]));
+          return;
+        }
+        if (ramadhanEventAttendanceMatch && method === 'PUT') {
+          const body = await readJson<Record<string, unknown>>(req);
+          sendJson(res, 200, await saveRamadhanEventAttendance(database, user, ramadhanEventAttendanceMatch[1], body));
+          return;
+        }
+        const ramadhanEventNotifyMatch = pathname.match(
+          /^\/api\/ramadhan\/events\/([^/]+)\/notify$/,
+        );
+        if (ramadhanEventNotifyMatch && method === 'POST') {
+          sendJson(res, 200, await notifyRamadhanEvent(database, user, ramadhanEventNotifyMatch[1]));
+          return;
+        }
+        const ramadhanEventMatch = pathname.match(
+          /^\/api\/ramadhan\/events\/([^/]+)$/,
+        );
+        if (ramadhanEventMatch && method === 'PUT') {
+          const body = await readJson<Record<string, unknown>>(req);
+          sendJson(res, 200, await updateRamadhanEvent(database, user, ramadhanEventMatch[1], body));
+          return;
+        }
+        if (ramadhanEventMatch && method === 'DELETE') {
+          sendJson(res, 200, await deleteRamadhanEvent(database, user, ramadhanEventMatch[1]));
+          return;
+        }
+        if (pathname === '/api/ramadhan/groups' && method === 'POST') {
+          const body = await readJson<Record<string, unknown>>(req);
+          sendJson(res, 201, await createRamadhanGroup(database, user, body));
+          return;
+        }
+        const ramadhanGroupMemberMatch = pathname.match(
+          /^\/api\/ramadhan\/groups\/([^/]+)\/members\/([^/]+)$/,
+        );
+        if (ramadhanGroupMemberMatch && method === 'DELETE') {
+          sendJson(res, 200, await removeRamadhanGroupMember(database, user, ramadhanGroupMemberMatch[1], ramadhanGroupMemberMatch[2]));
+          return;
+        }
+        const ramadhanGroupMembersMatch = pathname.match(
+          /^\/api\/ramadhan\/groups\/([^/]+)\/members$/,
+        );
+        if (ramadhanGroupMembersMatch && method === 'POST') {
+          const body = await readJson<Record<string, unknown>>(req);
+          sendJson(res, 200, await addRamadhanGroupMembers(database, user, ramadhanGroupMembersMatch[1], body));
+          return;
+        }
+        const ramadhanGroupRecordsMatch = pathname.match(
+          /^\/api\/ramadhan\/groups\/([^/]+)\/records$/,
+        );
+        if (ramadhanGroupRecordsMatch && method === 'POST') {
+          const body = await readJson<Record<string, unknown>>(req);
+          sendJson(res, 201, await createRamadhanTadarusRecord(database, user, ramadhanGroupRecordsMatch[1], body));
+          return;
+        }
+        const ramadhanGroupMatch = pathname.match(
+          /^\/api\/ramadhan\/groups\/([^/]+)$/,
+        );
+        if (ramadhanGroupMatch && method === 'GET') {
+          sendJson(res, 200, await getRamadhanGroup(database, user, ramadhanGroupMatch[1]));
+          return;
+        }
+        if (ramadhanGroupMatch && method === 'PUT') {
+          const body = await readJson<Record<string, unknown>>(req);
+          sendJson(res, 200, await updateRamadhanGroup(database, user, ramadhanGroupMatch[1], body));
+          return;
+        }
+        if (ramadhanGroupMatch && method === 'DELETE') {
+          sendJson(res, 200, await deleteRamadhanGroup(database, user, ramadhanGroupMatch[1]));
+          return;
+        }
+        if (pathname === '/api/ramadhan/participants' && method === 'PUT') {
+          const body = await readJson<Record<string, unknown>>(req);
+          sendJson(res, 200, await setRamadhanParticipant(database, user, body));
+          return;
+        }
+        if (pathname === '/api/ramadhan/journal/class' && method === 'GET') {
+          sendJson(res, 200, await getRamadhanJournalClass(database, user, url));
+          return;
+        }
+        if (pathname === '/api/ramadhan/journal/verify' && method === 'POST') {
+          const body = await readJson<Record<string, unknown>>(req);
+          sendJson(res, 200, await verifyRamadhanJournal(database, user, body));
+          return;
+        }
+        if (pathname === '/api/ramadhan/journal' && method === 'GET') {
+          sendJson(res, 200, await getRamadhanJournal(database, user, url));
+          return;
+        }
+        if (pathname === '/api/ramadhan/journal' && method === 'PUT') {
+          const body = await readJson<Record<string, unknown>>(req);
+          sendJson(res, 200, await saveRamadhanJournal(database, user, body));
+          return;
+        }
+        if (pathname === '/api/ramadhan/recap/export' && method === 'GET') {
+          sendFile(res, await exportRamadhanRecap(database, user, url));
+          return;
+        }
+        if (pathname === '/api/ramadhan/recap' && method === 'GET') {
+          sendJson(res, 200, await getRamadhanRecap(database, user, url));
+          return;
+        }
+        if (pathname === '/api/ramadhan/attendance/export' && method === 'GET') {
+          sendFile(res, await exportRamadhanAttendance(database, user, url));
+          return;
+        }
+        if (pathname === '/api/ramadhan/certificate' && method === 'GET') {
+          sendJson(res, 200, await getRamadhanCertificate(database, user, url));
           return;
         }
 

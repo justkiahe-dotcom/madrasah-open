@@ -35,8 +35,8 @@ menyimpan kredensial operator EMIS dan tidak melakukan scraping.
 
 Fondasi + **autentikasi, otorisasi, data master, jadwal pelajaran, absensi,
 jurnal mengajar, materi, tugas, bank soal, CBT, buku nilai, ekspor
-kompatibel template RDM, pengumuman, portal orang tua, dan notifikasi
-WhatsApp sudah berfungsi, termasuk halaman webnya** (materi/tugas/bank
+kompatibel template RDM, pengumuman, portal orang tua, notifikasi
+WhatsApp, dan Program Ramadhan sudah berfungsi** (materi/tugas/bank
 soal/CBT termasuk ruang ujian siswa, buku nilai, wizard ekspor RDM,
 portal orang tua, pengumuman, dan panel notifikasi WhatsApp). Nilai tugas dan CBT mengalir ke buku nilai
 sampai berkas ekspor untuk operator, dan orang tua menerima kabar
@@ -192,6 +192,48 @@ Sudah ada:
   adanya dan pesan tetap antre. Akun orang tua dikelola admin di Data Master
   tab "Orang Tua & Akun Portal" (buat/hubungkan/atur ulang, kata sandi awal
   tampil sekali dengan tombol salin).
+- **Program Ramadhan** (server/API + halaman web semua role): program per
+  unit MI/MTs/MA per tahun ajaran per tahun Hijriah dengan fase (belajar
+  mandiri, kegiatan di madrasah, libur Idulfitri, masuk kembali),
+  penyesuaian tampilan Hijriah -2..+2 hari mengikuti penetapan resmi
+  (aplikasi tidak mengarang kalender Hijriah; tanggal Masehi diisi
+  admin), agenda kegiatan (pesantren kilat, tadarus, kultum, dhuha/zuhur
+  berjamaah, hafalan, buka bersama, lomba, santunan, i'tikaf terbimbing,
+  kajian) dengan penanggung jawab guru, templat agenda contoh satu pekan
+  per jenjang yang bisa diubah/dihapus admin (MI tanpa i'tikaf; MA ada
+  i'tikaf opsional dan kepanitiaan siswa), absensi kegiatan per agenda
+  (hadir/izin/sakit/alpa/berhalangan, simpan massal idempoten), kelompok
+  tadarus/halaqah dengan mentor, target juz/halaman, dan capaian bacaan
+  kelompok/perorangan, serta jurnal mutaba'ah harian siswa (puasa
+  penuh/setengah/berhalangan/tidak, shalat lima waktu
+  jamaah/sendiri/berhalangan/tidak, tarawih + rakaat, tema/ringkasan
+  kultum, masjid/penceramah, tadarus surat/ayat, sedekah, membantu orang
+  tua, kebaikan, refleksi) dengan verifikasi pekanan orang tua (atau guru
+  wali, atau dimatikan, sesuai mode program). Privasi jurnal ketat di
+  server: siswa hanya dirinya, orang tua hanya anaknya, guru hanya wali
+  rombel/mentor tadarus siswa itu, kepala/waka read-only unitnya,
+  bendahara tidak punya akses Ramadhan. Siswa non-Muslim mengikuti
+  **jalur alternatif** yang setara (agenda bimbingan rohani & jurnal
+  kebaikan/refleksi) — jalur adalah pilihan program, aplikasi **tidak
+  menyimpan kolom agama**. Status **berhalangan tidak pernah mewajibkan
+  alasan dan tidak mengurangi apa pun**: rekap bersifat deskriptif per
+  siswa (kehadiran agenda, jurnal terisi, puasa, tarawih, capaian
+  tadarus, pekan terverifikasi) **tanpa skor, tanpa peringkat/
+  leaderboard ibadah anak**, dan bisa diekspor CSV/Excel beserta ekspor
+  absensi per agenda×siswa; data sertifikat program per siswa tersedia
+  untuk dicetak. Pengingat agenda ke orang tua roster lewat antrean
+  WhatsApp jenis baru "Pengingat agenda Ramadhan" (sakelar admin,
+  berhenti berlangganan per orang tua, jam tenang, anti-duplikat per
+  agenda). **Tanpa GPS dan tanpa selfie.** Jurnal kertas tetap jalan:
+  guru wali/mentor atau orang tua (anak MI) bisa membantu input, dan
+  pengisinya tercatat apa adanya. Yang **belum** ada: **pencatatan
+  zakat/infak** (agenda kepanitiaan zakat/santunan saat ini hanya jadwal
+  kegiatan; pencatatannya fase berikutnya) dan kalender Hijriah otomatis.
+  Halaman webnya: admin mengelola program/agenda/kelompok/absensi/rekap,
+  kepala/waka read-only, guru absensi + matriks jurnal rombelnya, siswa
+  mengisi jurnal dari HP (antrean offline saat jaringan putus), orang tua
+  membantu anak MI dan memverifikasi pekanan satu tombol, sertifikat
+  program dicetak dari rekap.
 - **Identitas madrasah**: unit MI/MTs/MA menyimpan NSM (12 digit) dan NPSN
   (8 digit) dengan validasi format, tampil dan bisa diubah admin di Data
   Master tab "Unit & NSM/NPSN"; NISN siswa menjadi kunci pencocokan utama
@@ -207,20 +249,18 @@ Sudah ada:
   menjadi kartu) dan PC (lega memanfaatkan lebar layar). Database kosong
   menampilkan keadaan kosong dan panduan langkah pertama, bukan angka demo.
 - Data contoh fiktif "Madrasah Contoh" satu yayasan MI/MTs/MA untuk mencoba.
-- Paket Docker Compose (aplikasi + PostgreSQL). Catatan jujur: paket Docker
-  belum teruji jalan di lingkungan pengembangan proyek ini; yang teruji
-  adalah build, tes API terhadap PostgreSQL (PGlite), dan validasi berkas
-  Compose.
+- Paket Docker Compose (aplikasi + PostgreSQL), teruji di CI GitHub
+  Actions sampai seed + login; uji pasang di VPS sungguhan belum dilakukan.
 - Tes server dan CI GitHub Actions.
 
 Belum ada (langkah berikutnya, urut):
 
-1. Program Ramadhan (mode Ramadhan, pesantren kilat, jurnal mutaba'ah).
-2. Impor soal dari Word (.docx).
-3. Update dan backup dari dalam aplikasi.
-4. Pilihan semester selain semester aktif di halaman web (server saat ini
+1. Impor soal dari Word (.docx).
+2. Update dan backup dari dalam aplikasi.
+3. Pilihan semester selain semester aktif di halaman web (server saat ini
    memakai semester aktif tahun ajaran rombel; belum ada endpoint daftar
    semester).
+4. Pencatatan zakat fitrah/infak Program Ramadhan (fase 1.5).
 
 Modul yang belum dibangun ditandai **pratinjau/segera** di tampilan — bukan
 fitur yang sudah berfungsi.
@@ -243,21 +283,10 @@ docker compose up -d --build
 Lalu buka `http://alamat-server:3000`. Server menjalankan migrasi database
 otomatis saat start.
 
-Untuk instalasi sungguhan, **jangan memakai seed demo**. Isi variabel
-`SETUP_*` di `.env` (lihat `.env.example`), lalu buat lembaga, unit pertama,
-tahun ajaran, katalog mapel dasar, dan admin pertama satu kali:
+Data contoh (fiktif) hanya dimasukkan bila diminta, tidak otomatis:
 
 ```bash
-docker compose exec app npm run db:setup --workspace=@madrasah-open/server
-```
-
-Setup hanya bisa jalan saat database belum mempunyai lembaga dan pengguna.
-Setelah berhasil, hapus `SETUP_ADMIN_PASSWORD` dari `.env`.
-
-Data contoh (fiktif) hanya untuk demo dan ditolak di produksi kecuali diminta secara eksplisit:
-
-```bash
-docker compose exec -e ALLOW_DEMO_SEED=true app npm run db:seed --workspace=@madrasah-open/server
+docker compose exec app npm run db:seed --workspace=@madrasah-open/server
 ```
 
 Data contoh membuat akun admin demo `admin` dengan kata sandi

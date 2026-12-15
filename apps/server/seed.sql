@@ -400,3 +400,160 @@ INSERT INTO announcements
      FALSE, '2026-07-13T07:00:00+07:00', NULL,
      '40000000-0000-4000-8000-000000000001')
 ON CONFLICT (id) DO NOTHING;
+
+-- Program Ramadhan contoh (fiktif) Madrasah Contoh: unit MTs dan MI pada
+-- tahun ajaran aktif 2026/2027, Ramadhan 1448 H dengan tanggal contoh
+-- Februari-Maret 2027. Tanggal ini CONTOH — madrasah wajib menyesuaikan
+-- dengan penetapan awal Ramadhan/Idulfitri yang berlaku. Semua nama,
+-- agenda, jurnal, dan capaian di bawah karangan untuk demo.
+INSERT INTO ramadhan_programs
+    (id, institution_id, unit_id, academic_year_id, hijri_year, title,
+     start_date, end_date, hijri_offset, status, verification_mode, created_by)
+VALUES
+    ('a2000000-0000-4000-8000-000000000001', '10000000-0000-4000-8000-000000000001',
+     '20000000-0000-4000-8000-000000000002', '30000000-0000-4000-8000-000000000001',
+     1448, 'Ramadhan 1448 H MTs Madrasah Contoh (Contoh)',
+     '2027-02-18', '2027-03-20', 0, 'active', 'guardian',
+     '40000000-0000-4000-8000-000000000001'),
+    ('a2000000-0000-4000-8000-000000000002', '10000000-0000-4000-8000-000000000001',
+     '20000000-0000-4000-8000-000000000001', '30000000-0000-4000-8000-000000000001',
+     1448, 'Ramadhan 1448 H MI Madrasah Contoh (Contoh)',
+     '2027-02-18', '2027-03-20', 0, 'active', 'guardian',
+     '40000000-0000-4000-8000-000000000001')
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO ramadhan_phases (id, program_id, kind, label, start_date, end_date) VALUES
+    ('a2100000-0000-4000-8000-000000000001', 'a2000000-0000-4000-8000-000000000001', 'mandiri', 'Belajar mandiri di rumah (contoh)', '2027-02-18', '2027-02-20'),
+    ('a2100000-0000-4000-8000-000000000002', 'a2000000-0000-4000-8000-000000000001', 'madrasah', 'Kegiatan Ramadhan di madrasah (contoh)', '2027-02-22', '2027-03-12'),
+    ('a2100000-0000-4000-8000-000000000003', 'a2000000-0000-4000-8000-000000000001', 'libur', 'Libur Idulfitri (contoh)', '2027-03-15', '2027-03-24'),
+    ('a2100000-0000-4000-8000-000000000004', 'a2000000-0000-4000-8000-000000000001', 'masuk', 'Masuk kembali (contoh)', '2027-03-29', '2027-03-31'),
+    ('a2100000-0000-4000-8000-000000000011', 'a2000000-0000-4000-8000-000000000002', 'mandiri', 'Belajar mandiri di rumah (contoh)', '2027-02-18', '2027-02-20'),
+    ('a2100000-0000-4000-8000-000000000012', 'a2000000-0000-4000-8000-000000000002', 'madrasah', 'Kegiatan Ramadhan di madrasah (contoh)', '2027-02-22', '2027-03-12'),
+    ('a2100000-0000-4000-8000-000000000013', 'a2000000-0000-4000-8000-000000000002', 'libur', 'Libur Idulfitri (contoh)', '2027-03-15', '2027-03-24')
+ON CONFLICT (id) DO NOTHING;
+
+-- Peserta contoh: siswa MTs 7A dan MI 1A, jalur islami.
+INSERT INTO ramadhan_participants (program_id, student_id, track) VALUES
+    ('a2000000-0000-4000-8000-000000000001', '80000000-0000-4000-8000-000000000003', 'islami'),
+    ('a2000000-0000-4000-8000-000000000001', '80000000-0000-4000-8000-000000000004', 'islami'),
+    ('a2000000-0000-4000-8000-000000000002', '80000000-0000-4000-8000-000000000001', 'islami'),
+    ('a2000000-0000-4000-8000-000000000002', '80000000-0000-4000-8000-000000000002', 'islami')
+ON CONFLICT (program_id, student_id) DO NOTHING;
+
+INSERT INTO ramadhan_events
+    (id, program_id, class_id, kind, title, event_date, start_time, end_time,
+     location, teacher_id, speaker_name, theme, description, audience, created_by)
+VALUES
+    ('a2200000-0000-4000-8000-000000000001', 'a2000000-0000-4000-8000-000000000001',
+     NULL, 'dhuha', 'Dhuha berjamaah MTs (Contoh)', '2027-02-22', '06:45', '07:15',
+     'Masjid madrasah (contoh)', '60000000-0000-4000-8000-000000000002', NULL, NULL,
+     'Agenda contoh fiktif.', 'muslim', '40000000-0000-4000-8000-000000000001'),
+    ('a2200000-0000-4000-8000-000000000002', 'a2000000-0000-4000-8000-000000000001',
+     '70000000-0000-4000-8000-000000000002', 'tadarus', 'Tadarus kelompok 7A (Contoh)',
+     '2027-02-22', '07:15', '08:00', 'Ruang 7A (contoh)',
+     '60000000-0000-4000-8000-000000000003', NULL, 'Target juz 1 (contoh)',
+     'Agenda contoh fiktif.', 'muslim', '40000000-0000-4000-8000-000000000001'),
+    ('a2200000-0000-4000-8000-000000000003', 'a2000000-0000-4000-8000-000000000001',
+     NULL, 'kajian', 'Kajian fiqih puasa (Contoh)', '2027-02-23', '08:00', '09:00',
+     'Aula (contoh)', '60000000-0000-4000-8000-000000000002',
+     'Ustaz Contoh (fiktif)', 'Fiqih puasa remaja (contoh)',
+     'Agenda contoh fiktif.', 'muslim', '40000000-0000-4000-8000-000000000001'),
+    ('a2200000-0000-4000-8000-000000000004', 'a2000000-0000-4000-8000-000000000001',
+     NULL, 'buka_bersama', 'Buka bersama MTs (Contoh)', '2027-03-05', '17:00', '19:30',
+     'Halaman madrasah (contoh)', '60000000-0000-4000-8000-000000000002', NULL, NULL,
+     'Agenda contoh fiktif.', 'semua', '40000000-0000-4000-8000-000000000001'),
+    ('a2200000-0000-4000-8000-000000000011', 'a2000000-0000-4000-8000-000000000002',
+     NULL, 'dhuha', 'Dhuha berjamaah MI (Contoh)', '2027-02-22', '07:00', '07:30',
+     'Musala MI (contoh)', '60000000-0000-4000-8000-000000000001', NULL, NULL,
+     'Agenda contoh fiktif.', 'muslim', '40000000-0000-4000-8000-000000000001'),
+    ('a2200000-0000-4000-8000-000000000012', 'a2000000-0000-4000-8000-000000000002',
+     '70000000-0000-4000-8000-000000000001', 'hafalan',
+     'Hafalan doa & surat pendek 1A (Contoh)', '2027-02-23', '07:30', '08:15',
+     'Ruang 1A (contoh)', '60000000-0000-4000-8000-000000000001', NULL, NULL,
+     'Agenda contoh fiktif.', 'muslim', '40000000-0000-4000-8000-000000000001')
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO ramadhan_attendance (id, event_id, student_id, status, recorded_by) VALUES
+    ('a2250000-0000-4000-8000-000000000001', 'a2200000-0000-4000-8000-000000000001',
+     '80000000-0000-4000-8000-000000000003', 'hadir', '40000000-0000-4000-8000-000000000001'),
+    ('a2250000-0000-4000-8000-000000000002', 'a2200000-0000-4000-8000-000000000001',
+     '80000000-0000-4000-8000-000000000004', 'hadir', '40000000-0000-4000-8000-000000000001')
+ON CONFLICT (event_id, student_id) DO NOTHING;
+
+-- Kelompok tadarus contoh MTs: mentor Fatimah Contoh, anggota 7A.
+INSERT INTO ramadhan_tadarus_groups
+    (id, program_id, class_id, name, mentor_teacher_id, target_label,
+     target_juz_from, target_juz_to, target_pages, created_by)
+VALUES
+    ('a2300000-0000-4000-8000-000000000001', 'a2000000-0000-4000-8000-000000000001',
+     '70000000-0000-4000-8000-000000000002', 'Halaqah Contoh 7A (Contoh)',
+     '60000000-0000-4000-8000-000000000003', 'Khatam juz 1-2 (contoh)',
+     1, 2, NULL, '40000000-0000-4000-8000-000000000001')
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO ramadhan_tadarus_members (group_id, student_id) VALUES
+    ('a2300000-0000-4000-8000-000000000001', '80000000-0000-4000-8000-000000000003'),
+    ('a2300000-0000-4000-8000-000000000001', '80000000-0000-4000-8000-000000000004')
+ON CONFLICT (group_id, student_id) DO NOTHING;
+
+INSERT INTO ramadhan_tadarus_records
+    (id, group_id, student_id, record_date, juz, page_from, page_to, surah,
+     ayat_from, ayat_to, note, recorded_by)
+VALUES
+    ('a2400000-0000-4000-8000-000000000001', 'a2300000-0000-4000-8000-000000000001',
+     NULL, '2027-02-22', 1, 1, 5, 'Al-Baqarah', 1, 29,
+     'Capaian kelompok contoh fiktif.', '40000000-0000-4000-8000-000000000001'),
+    ('a2400000-0000-4000-8000-000000000002', 'a2300000-0000-4000-8000-000000000001',
+     '80000000-0000-4000-8000-000000000003', '2027-02-23', 1, 6, 8,
+     'Al-Baqarah', 30, 48, 'Capaian perorangan contoh fiktif.',
+     '40000000-0000-4000-8000-000000000001')
+ON CONFLICT (id) DO NOTHING;
+
+-- Jurnal mutaba'ah contoh: dua siswa MTs beberapa hari (satu hari
+-- 'berhalangan' tanpa catatan, sesuai aturan), satu anak MI dibantu
+-- orang tua. Semua isi karangan.
+INSERT INTO ramadhan_journals
+    (id, program_id, student_id, journal_date, track, fasting, prayers,
+     tarawih, tarawih_rakaat, kultum_theme, mosque_name, tadarus_surah,
+     tadarus_ayat, sedekah, help_parents, kebaikan, refleksi,
+     filled_by, filled_by_role)
+VALUES
+    ('a2500000-0000-4000-8000-000000000001', 'a2000000-0000-4000-8000-000000000001',
+     '80000000-0000-4000-8000-000000000003', '2027-02-22', 'islami', 'penuh',
+     '{"subuh":"jamaah","dzuhur":"jamaah","ashar":"sendiri","maghrib":"jamaah","isya":"jamaah"}'::jsonb,
+     'jamaah', 11, 'Keutamaan puasa (contoh)', 'Masjid Contoh (fiktif)',
+     'Al-Baqarah', '1-29', TRUE, TRUE,
+     'Membantu menyiapkan buka puasa (contoh).', 'Hari pertama terasa ringan (contoh).',
+     NULL, 'student'),
+    ('a2500000-0000-4000-8000-000000000002', 'a2000000-0000-4000-8000-000000000001',
+     '80000000-0000-4000-8000-000000000003', '2027-02-23', 'islami', 'penuh',
+     '{"subuh":"jamaah","dzuhur":"jamaah","ashar":"jamaah","maghrib":"sendiri","isya":"jamaah"}'::jsonb,
+     'jamaah', 11, NULL, 'Masjid Contoh (fiktif)', 'Al-Baqarah', '30-48',
+     FALSE, TRUE, NULL, NULL, NULL, 'student'),
+    ('a2500000-0000-4000-8000-000000000003', 'a2000000-0000-4000-8000-000000000001',
+     '80000000-0000-4000-8000-000000000004', '2027-02-22', 'islami', 'penuh',
+     '{"subuh":"sendiri","dzuhur":"jamaah","ashar":"sendiri","maghrib":"jamaah","isya":"sendiri"}'::jsonb,
+     'sendiri', 8, NULL, NULL, 'Al-Kahfi', '1-10', TRUE, FALSE,
+     NULL, NULL, NULL, 'student'),
+    ('a2500000-0000-4000-8000-000000000004', 'a2000000-0000-4000-8000-000000000001',
+     '80000000-0000-4000-8000-000000000004', '2027-02-23', 'islami', 'berhalangan',
+     '{"subuh":"berhalangan","dzuhur":"berhalangan","ashar":"berhalangan","maghrib":"sendiri","isya":"sendiri"}'::jsonb,
+     'berhalangan', NULL, NULL, NULL, NULL, NULL, NULL, TRUE,
+     'Membantu orang tua di rumah (contoh).', NULL, NULL, 'student'),
+    ('a2500000-0000-4000-8000-000000000011', 'a2000000-0000-4000-8000-000000000002',
+     '80000000-0000-4000-8000-000000000001', '2027-02-22', 'islami', 'setengah',
+     '{"subuh":"jamaah","dzuhur":"jamaah"}'::jsonb,
+     NULL, NULL, NULL, 'Musala Contoh (fiktif)', 'Al-Ikhlas', '1-4',
+     TRUE, TRUE, 'Berbagi takjil dengan tetangga (contoh).', NULL,
+     NULL, 'guardian')
+ON CONFLICT (program_id, student_id, journal_date) DO NOTHING;
+
+-- Verifikasi pekanan contoh (fiktif) untuk jurnal Siswa Contoh Tiga.
+INSERT INTO ramadhan_journal_verifications
+    (id, program_id, student_id, week_start, verified_by, note)
+VALUES
+    ('a2600000-0000-4000-8000-000000000001', 'a2000000-0000-4000-8000-000000000001',
+     '80000000-0000-4000-8000-000000000003', '2027-02-22',
+     '40000000-0000-4000-8000-000000000001',
+     'Verifikasi contoh fiktif; di pemakaian asli dilakukan orang tua dari portal.')
+ON CONFLICT (program_id, student_id, week_start) DO NOTHING;

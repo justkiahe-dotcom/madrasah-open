@@ -13,10 +13,9 @@
     "dev:server": "npm run dev --workspace=@madrasah-open/server",
     "dev:web": "npm run dev --workspace=@madrasah-open/web",
     "test": "npm run test --workspace=@madrasah-open/server",
-    "typecheck": "npm run typecheck --workspaces --if-present",
-    "db:setup": "npm run db:setup --workspace=@madrasah-open/server"
+    "typecheck": "npm run typecheck --workspaces --if-present"
   },
-  "version": "0.6.0",
+  "version": "0.7.0",
   "workspaces": [
     "apps/*"
   ]

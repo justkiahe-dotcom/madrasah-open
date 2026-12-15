@@ -39,6 +39,7 @@ export const NOTIFICATION_KINDS = [
   'grade_published',
   'assignment',
   'leave_decision',
+  'ramadhan',
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number] | 'test';
 
@@ -48,6 +49,7 @@ export const NOTIFICATION_KIND_LABELS: Record<string, string> = {
   grade_published: 'Nilai diterbitkan',
   assignment: 'Tugas baru',
   leave_decision: 'Keputusan izin/sakit',
+  ramadhan: 'Pengingat agenda Ramadhan',
   test: 'Pesan uji',
 };
 
@@ -73,6 +75,10 @@ export const DEFAULT_TEMPLATES: Record<string, string> = {
   leave_decision:
     "Assalamu'alaikum Bapak/Ibu {namaOrangTua}. Pengajuan {status} untuk {namaAnak} " +
     'pada {tanggal} di {madrasah} telah {keputusan}. {catatan}',
+  ramadhan:
+    "Assalamu'alaikum Bapak/Ibu {namaOrangTua}. Pengingat agenda Ramadhan " +
+    'dari {madrasah} untuk {namaAnak}: "{judul}" pada {tanggal}. {isi} ' +
+    'Terima kasih.',
   test: 'Pesan uji dari {madrasah}. Gateway WhatsApp madrasah sudah terhubung.',
 };
 
