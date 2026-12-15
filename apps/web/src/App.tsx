@@ -148,6 +148,11 @@ const MODUL = [
     isi: 'Nilai akhir keluar mengikuti template Rapor Digital Madrasah, siap diunggah operator.',
   },
   {
+    icon: ICONS.moon,
+    judul: 'Program Ramadhan',
+    isi: 'Mode Ramadhan, agenda pesantren kilat, jurnal mutaba\'ah dengan verifikasi orang tua, rekap dan sertifikat.',
+  },
+  {
     icon: ICONS.message,
     judul: 'Portal Orang Tua',
     isi: 'Kehadiran, nilai, dan pengumuman anak dalam satu akun — kakak-adik beda unit tetap satu.',
@@ -163,6 +168,7 @@ const MENU = [
   { icon: ICONS.clipboard, label: 'Tugas & CBT' },
   { icon: ICONS.award, label: 'Buku Nilai' },
   { icon: ICONS.file, label: 'Ekspor RDM' },
+  { icon: ICONS.moon, label: 'Ramadhan' },
   { icon: ICONS.message, label: 'Orang Tua' },
 ];
 
