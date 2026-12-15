@@ -42,6 +42,12 @@ export interface MultipartData {
   files: UploadedPart[];
 }
 
+const MAX_MULTIPART_PARTS = 50;
+const MAX_MULTIPART_FILES = 20;
+const MAX_MULTIPART_FIELDS = 50;
+const MAX_MULTIPART_HEADER_BYTES = 16 * 1024;
+const MAX_MULTIPART_FIELD_BYTES = 64 * 1024;
+
 export function parseMultipart(body: Buffer, contentType: string): MultipartData {
   const match = /boundary=(?:"([^"]+)"|([^;]+))/i.exec(contentType);
   const boundary = (match?.[1] ?? match?.[2] ?? '').trim();
@@ -52,6 +58,7 @@ export function parseMultipart(body: Buffer, contentType: string): MultipartData
   const fields: Record<string, string> = {};
   const files: UploadedPart[] = [];
 
+  let partCount = 0;
   let cursor = body.indexOf(delimiter);
   if (cursor === -1) {
     throw new ApiError(400, 'invalid_upload', 'Format unggahan tidak valid (multipart).');
@@ -65,8 +72,12 @@ export function parseMultipart(body: Buffer, contentType: string): MultipartData
     else if (body[cursor] === 0x0a) cursor += 1;
     else break;
 
+    partCount += 1;
+    if (partCount > MAX_MULTIPART_PARTS) {
+      throw new ApiError(413, 'payload_too_large', 'Unggahan berisi terlalu banyak bagian.');
+    }
     const headerEnd = body.indexOf('\r\n\r\n', cursor);
-    if (headerEnd === -1) {
+    if (headerEnd === -1 || headerEnd - cursor > MAX_MULTIPART_HEADER_BYTES) {
       throw new ApiError(400, 'invalid_upload', 'Format unggahan tidak valid (multipart).');
     }
     const headerText = body.subarray(cursor, headerEnd).toString('utf8');
@@ -91,10 +102,19 @@ export function parseMultipart(body: Buffer, contentType: string): MultipartData
     const partType =
       /content-type:\s*([^\r\n;]+)/i.exec(headerText)?.[1]?.trim().toLowerCase() ??
       'application/octet-stream';
+    if (name.length > 200 || (filename?.length ?? 0) > 500) {
+      throw new ApiError(413, 'payload_too_large', 'Nama bagian atau berkas unggahan terlalu panjang.');
+    }
     if (name) {
       if (filename !== undefined && filename !== '') {
+        if (files.length >= MAX_MULTIPART_FILES) {
+          throw new ApiError(413, 'payload_too_large', 'Terlalu banyak berkas dalam satu unggahan.');
+        }
         files.push({ fieldName: name, filename, contentType: partType, data: Buffer.from(data) });
       } else if (filename === undefined) {
+        if (Object.keys(fields).length >= MAX_MULTIPART_FIELDS || data.length > MAX_MULTIPART_FIELD_BYTES) {
+          throw new ApiError(413, 'payload_too_large', 'Isian formulir unggahan terlalu banyak atau terlalu besar.');
+        }
         fields[name] = data.toString('utf8');
       }
       // filename="" berarti input berkas kosong dari peramban: abaikan.
