@@ -522,6 +522,39 @@ export async function updateExam(
       'Rombel dan soal ujian yang sudah diterbitkan tidak bisa diubah. Buat ujian baru bila perlu.',
     );
   }
+  if (existing.status === 'published') {
+    const lockedChanged =
+      payload.subjectId !== existing.subjectId ||
+      payload.shuffleQuestions !== existing.shuffleQuestions ||
+      payload.shuffleOptions !== existing.shuffleOptions ||
+      payload.showResult !== existing.showResult;
+    if (lockedChanged) {
+      throw new ApiError(
+        409,
+        'conflict',
+        'Mata pelajaran, pengacakan, dan kebijakan hasil ujian yang sudah diterbitkan tidak bisa diubah. Buat ujian baru bila perlu.',
+      );
+    }
+    const sessions = await db.query<{ total: string }>(
+      'SELECT count(*) AS total FROM exam_sessions WHERE exam_id = $1',
+      [id],
+    );
+    if (Number(sessions.rows[0].total) > 0) {
+      const substantiveChanged =
+        payload.title !== existing.title ||
+        payload.description !== (existing.description ?? null) ||
+        payload.durationMinutes !== existing.durationMinutes ||
+        new Date(payload.startsAt).getTime() !== new Date(existing.startsAt).getTime() ||
+        new Date(payload.endsAt).getTime() < new Date(existing.endsAt).getTime();
+      if (substantiveChanged) {
+        throw new ApiError(
+          409,
+          'conflict',
+          'Ujian sudah dikerjakan siswa. Hanya waktu selesai yang boleh diperpanjang; perubahan lain wajib membuat ujian baru.',
+        );
+      }
+    }
+  }
   let classes: Awaited<ReturnType<typeof resolveExamClasses>>['classes'] | null = null;
   if (wantsClasses) {
     classes = (await resolveExamClasses(db, user, body, payload.subjectId)).classes;

@@ -822,6 +822,15 @@ test('CBT: susun manual+acak, snapshot terkunci, token dan jendela waktu', async
   state.exam = published.body.data;
   assert.ok(state.exam.token);
 
+  const changePublished = await api(`/api/exams/${state.exam.id}`, jsonOptions('PUT', {
+    subjectId: SUBJECT_MTK, title: state.exam.title,
+    startsAt: state.exam.startsAt, endsAt: state.exam.endsAt,
+    durationMinutes: state.exam.durationMinutes,
+    shuffleQuestions: false, shuffleOptions: true, showResult: 'never',
+  }, cookies.ahmad));
+  assert.equal(changePublished.res.status, 409);
+  assert.match(changePublished.body.error.message, /sudah diterbitkan/);
+
   // Daftar ujian siswa tidak membocorkan token.
   const siswaList = await api('/api/exams', { headers: { Cookie: cookies.siswaMts } });
   const listed = siswaList.body.data.find((row) => row.id === state.exam.id);
