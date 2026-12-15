@@ -260,19 +260,23 @@ export async function currentUser(
 ): Promise<CurrentUser | null> {
   const token = cookieValue(req, SESSION_COOKIE);
   if (!token) return null;
-  const result = await db.query<UserRow & { session_id: string }>(
+  const result = await db.query<UserRow & { session_id: string; last_seen_at: string }>(
     `SELECT u.id, u.institution_id, u.unit_id, u.username, u.display_name,
             u.role, u.must_change_password, u.password_hash, u.is_active,
-            s.id AS session_id
+            s.id AS session_id, s.last_seen_at
      FROM sessions s JOIN users u ON u.id = s.user_id
      WHERE s.token_hash = $1 AND s.revoked_at IS NULL AND s.expires_at > now()`,
     [tokenHash(token)],
   );
   const row = result.rows[0];
   if (!row || !row.is_active) return null;
-  await db.query('UPDATE sessions SET last_seen_at = now() WHERE id = $1', [
-    row.session_id,
-  ]);
+  if (Date.now() - new Date(row.last_seen_at).getTime() > 5 * 60 * 1000) {
+    await db.query(
+      `UPDATE sessions SET last_seen_at = now()
+       WHERE id = $1 AND last_seen_at < now() - interval '5 minutes'`,
+      [row.session_id],
+    );
+  }
   return toCurrentUser(row, row.session_id);
 }
 

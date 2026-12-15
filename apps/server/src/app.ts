@@ -182,6 +182,7 @@ import {
   uploadRdmTemplate,
 } from './rdm';
 import { requireRole } from './auth';
+import { isPathInside } from './paths';
 import {
   createAccount,
   listAccounts,
@@ -265,7 +266,7 @@ function serveStatic(config: Config, urlPath: string, res: http.ServerResponse):
 
   const requested = urlPath === '/' ? '/index.html' : urlPath;
   const filePath = path.normalize(path.join(config.webDist, requested));
-  if (!filePath.startsWith(path.normalize(config.webDist))) {
+  if (!isPathInside(config.webDist, filePath)) {
     sendError(res, new ApiError(403, 'forbidden', 'Akses ditolak.'));
     return true;
   }
@@ -371,14 +372,28 @@ export function createApp(config: Config, deps: AppDeps = {}): http.Server {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('X-Frame-Options', 'DENY');
     res.setHeader('Referrer-Policy', 'same-origin');
+    res.setHeader(
+      'Content-Security-Policy',
+      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; " +
+        "img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; " +
+        "media-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; " +
+        "base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
+    );
+    res.setHeader(
+      'Permissions-Policy',
+      'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
+    );
 
     try {
       const url = new URL(req.url ?? '/', 'http://localhost');
       const pathname = decodeURIComponent(url.pathname);
       const method = req.method ?? 'GET';
-      const secure = isSecureRequest(req, config.cookieSecure);
+      const secure = isSecureRequest(req, config.cookieSecure, config.trustProxy);
+      if (secure) {
+        res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+      }
 
-      if (pathname === '/health' || pathname === '/api/info') {
+      if (pathname === '/health' || pathname === '/ready' || pathname === '/api/info') {
         if (method !== 'GET') {
           throw new ApiError(405, 'method_not_allowed', 'Metode tidak diizinkan.');
         }
@@ -387,6 +402,23 @@ export function createApp(config: Config, deps: AppDeps = {}): http.Server {
             status: 'ok',
             service: APP_NAME,
             version: APP_VERSION,
+            time: new Date().toISOString(),
+          });
+          return;
+        }
+        if (pathname === '/ready') {
+          const database = db
+            ? await db
+                .query('SELECT 1')
+                .then(() => 'connected' as const)
+                .catch(() => 'unreachable' as const)
+            : await checkDatabase(config.databaseUrl);
+          const ready = database === 'connected';
+          sendJson(res, ready ? 200 : 503, {
+            status: ready ? 'ready' : 'not_ready',
+            service: APP_NAME,
+            version: APP_VERSION,
+            database: { status: database },
             time: new Date().toISOString(),
           });
           return;
@@ -450,6 +482,7 @@ export function createApp(config: Config, deps: AppDeps = {}): http.Server {
             body.username,
             body.password,
             config.sessionTtlDays,
+            config.trustProxy,
           );
           sendJson(res, 200, { user: publicUser(user) }, {
             'Set-Cookie': sessionCookie(token, config.sessionTtlDays, secure),

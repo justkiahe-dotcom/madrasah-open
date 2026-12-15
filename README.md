@@ -283,10 +283,22 @@ docker compose up -d --build
 Lalu buka `http://alamat-server:3000`. Server menjalankan migrasi database
 otomatis saat start.
 
-Data contoh (fiktif) hanya dimasukkan bila diminta, tidak otomatis:
+Untuk instalasi sungguhan, **jangan memakai seed demo**. Isi variabel
+`SETUP_*` di `.env` (lihat `.env.example`), lalu buat lembaga, unit pertama,
+tahun ajaran, katalog mapel dasar, dan admin pertama satu kali:
 
 ```bash
-docker compose exec app npm run db:seed --workspace=@madrasah-open/server
+docker compose exec app npm run db:setup --workspace=@madrasah-open/server
+```
+
+Setup hanya bisa jalan saat database belum mempunyai lembaga dan pengguna.
+Setelah berhasil, hapus `SETUP_ADMIN_PASSWORD` dari `.env`.
+
+Data contoh (fiktif) hanya untuk demo dan ditolak di produksi kecuali
+diminta secara eksplisit:
+
+```bash
+docker compose exec -e ALLOW_DEMO_SEED=true app npm run db:seed --workspace=@madrasah-open/server
 ```
 
 Admin dapat mengelola akun lewat API `/api/master/accounts`: membuat akun
