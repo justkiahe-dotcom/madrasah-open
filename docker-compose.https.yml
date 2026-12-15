@@ -1,0 +1,36 @@
+# Paket HTTPS produksi: Caddy di depan aplikasi.
+# Pakai bersama berkas utama:
+#   docker compose -f docker-compose.yml -f docker-compose.https.yml up -d --build
+# Isi DOMAIN di .env, misalnya DOMAIN=lms.madrasah.sch.id
+# DNS domain harus menunjuk ke server ini dan port 80/443 harus terbuka
+# agar Caddy bisa mengambil sertifikat HTTPS otomatis.
+services:
+  app:
+    environment:
+      COOKIE_SECURE: "true"
+      TRUST_PROXY: "true"
+    ports: !override
+      # Aplikasi hanya bisa diakses dari server itu sendiri; pengguna
+      # dari internet wajib lewat Caddy HTTPS. Port lokal ini dipakai
+      # update.sh untuk cek /health.
+      - "127.0.0.1:${APP_PORT:-3000}:3000"
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      DOMAIN: "${DOMAIN:?Isi DOMAIN di .env, misalnya lms.madrasah.sch.id}"
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - app
+
+volumes:
+  caddy_data:
+  caddy_config:

@@ -46,8 +46,14 @@ fi
 echo "==> Mengambil kode terbaru (git pull)..."
 git pull --ff-only
 
+COMPOSE_ARGS=(-f docker-compose.yml)
+if grep -Eq '^DOMAIN=.+' .env && [ -f docker-compose.https.yml ]; then
+  COMPOSE_ARGS+=(-f docker-compose.https.yml)
+  echo "DOMAIN terdeteksi: update memakai paket HTTPS Caddy."
+fi
+
 echo "==> Membangun ulang dan menjalankan aplikasi..."
-docker compose up -d --build
+docker compose "${COMPOSE_ARGS[@]}" up -d --build
 
 echo "==> Menunggu aplikasi sehat di http://127.0.0.1:${APP_PORT_VALUE}/health ..."
 for i in $(seq 1 60); do
@@ -62,7 +68,7 @@ for i in $(seq 1 60); do
 done
 
 echo "Aplikasi belum sehat setelah 2 menit. Periksa log:" >&2
-echo "  docker compose logs app" >&2
+echo "  docker compose ${COMPOSE_ARGS[*]} logs app" >&2
 echo "Data tidak dihapus oleh update ini. Bila perlu, pulihkan dari backup" >&2
 echo "pengaman lewat menu Sistem & Backup -> Restore." >&2
 exit 1
