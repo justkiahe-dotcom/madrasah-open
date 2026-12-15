@@ -274,7 +274,8 @@ export default function App() {
     ...(!isTreasurer
       ? [{ icon: ICONS.moon, label: 'Ramadhan', page: 'ramadhan' as Page, aktif: page === 'ramadhan' }]
       : []),
-    ...(['system_admin', 'principal'].includes(user.role)
+    ...((user.role === 'system_admin' || user.role === 'principal' ||
+      (user.role === 'madrasah_admin' && user.unitId === null))
       ? [{ icon: ICONS.database, label: 'Sistem & Backup', page: 'system' as Page, aktif: page === 'system' }]
       : []),
   ];
@@ -523,7 +524,8 @@ export default function App() {
                 </section>
               )}
 
-              {['system_admin', 'principal'].includes(user.role) && (
+              {(user.role === 'system_admin' || user.role === 'principal' ||
+                (user.role === 'madrasah_admin' && user.unitId === null)) && (
                 <SystemDashboardCard onOpen={() => setPage('system')} />
               )}
 

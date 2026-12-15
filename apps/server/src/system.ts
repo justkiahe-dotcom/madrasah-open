@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { audit, requireRole, resolveInstitutionId, type CurrentUser } from './auth';
+import { audit, resolveInstitutionId, type CurrentUser } from './auth';
 import { APP_VERSION } from './config';
 import type { Db } from './db';
 import { crc32 } from './docx';
@@ -302,6 +302,26 @@ const DEFAULT_SETTINGS: SystemSettings = {
   updateCheckEnabled: true,
 };
 
+/**
+ * Pengelola sistem instalasi: Admin Sistem, atau Admin Madrasah tingkat
+ * lembaga (tanpa unit) seperti admin pertama hasil db:setup. Admin yang
+ * dibatasi satu unit tidak boleh mengunduh/restore backup seluruh lembaga.
+ */
+export function canManageSystem(user: CurrentUser): boolean {
+  return user.role === 'system_admin' ||
+    (user.role === 'madrasah_admin' && user.unitId === null);
+}
+
+function requireSystemManager(user: CurrentUser): void {
+  if (!canManageSystem(user)) {
+    throw new ApiError(
+      403,
+      'forbidden',
+      'Backup, restore, dan pengaturan sistem hanya untuk Admin Sistem atau Admin Madrasah tingkat lembaga.',
+    );
+  }
+}
+
 async function institutionId(db: Db, user: CurrentUser): Promise<string> {
   const id = await resolveInstitutionId(db, user);
   if (!id) {
@@ -336,7 +356,7 @@ export async function updateSystemSettings(
   user: CurrentUser,
   body: Record<string, unknown>,
 ): Promise<SystemSettings> {
-  requireRole(user, ['system_admin']);
+  requireSystemManager(user);
   const instId = await institutionId(db, user);
   const current = await getSystemSettings(db, instId);
   const next: SystemSettings = { ...current };
@@ -632,7 +652,7 @@ export async function createBackupForAdmin(
   ctx: SystemContext,
   body: Record<string, unknown>,
 ): Promise<BackupResult> {
-  requireRole(user, ['system_admin']);
+  requireSystemManager(user);
   const password = typeof body.password === 'string' ? body.password : '';
   const result = await createBackup(db, ctx, { kind: 'manual', user, password });
   const settings = await getSystemSettings(db, await resolveInstitutionId(db, user));
@@ -703,7 +723,7 @@ function publicBackup(row: BackupHistoryRow, ctx: SystemContext) {
 }
 
 export async function listBackups(db: Db, user: CurrentUser, ctx: SystemContext) {
-  requireRole(user, ['system_admin']);
+  requireSystemManager(user);
   const result = await db.query<BackupHistoryRow>(
     'SELECT * FROM backup_history ORDER BY created_at DESC LIMIT 100',
   );
@@ -728,7 +748,7 @@ export async function downloadBackup(
   ctx: SystemContext,
   id: string,
 ): Promise<{ buffer: Buffer; contentType: string; filename: string }> {
-  requireRole(user, ['system_admin']);
+  requireSystemManager(user);
   const row = await backupRowOrThrow(db, id);
   const target = path.join(backupsDir(ctx), path.basename(row.filename as string));
   if (!isPathInside(backupsDir(ctx), target) || !fs.existsSync(target)) {
@@ -750,7 +770,7 @@ export async function deleteBackup(
   ctx: SystemContext,
   id: string,
 ): Promise<{ deleted: true }> {
-  requireRole(user, ['system_admin']);
+  requireSystemManager(user);
   const row = await backupRowOrThrow(db, id);
   const target = path.join(backupsDir(ctx), path.basename(row.filename as string));
   if (isPathInside(backupsDir(ctx), target) && fs.existsSync(target)) {
@@ -981,7 +1001,7 @@ export async function restoreBackup(
   archive: Buffer,
   options: { confirm: string; password: string },
 ): Promise<RestoreResult> {
-  requireRole(user, ['system_admin']);
+  requireSystemManager(user);
   if (options.confirm.trim().toUpperCase() !== 'RESTORE') {
     throw new ApiError(
       400,
@@ -1142,7 +1162,7 @@ export async function checkForUpdate(
   user: CurrentUser | null,
   ctx: SystemContext,
 ): Promise<UpdateInfo> {
-  if (user) requireRole(user, ['system_admin']);
+  if (user) requireSystemManager(user);
   const instId = user
     ? await resolveInstitutionId(db, user)
     : (await db.query<{ id: string }>('SELECT id FROM institutions ORDER BY created_at LIMIT 1'))
@@ -1313,9 +1333,11 @@ function dirSize(dir: string): { bytes: number; files: number } {
 }
 
 export async function systemStatus(db: Db, user: CurrentUser, ctx: SystemContext) {
-  // Kepala hanya-lihat ringkasan; admin sistem melihat semuanya.
-  requireRole(user, ['system_admin', 'principal']);
-  const isAdmin = user.role === 'system_admin';
+  // Kepala hanya-lihat ringkasan; pengelola sistem melihat semuanya.
+  if (!canManageSystem(user) && user.role !== 'principal') {
+    throw new ApiError(403, 'forbidden', 'Status sistem hanya untuk pengelola sistem dan Kepala Madrasah.');
+  }
+  const isAdmin = canManageSystem(user);
   const instId = await resolveInstitutionId(db, user);
   const settings = await getSystemSettings(db, instId);
   const dbSize = await db

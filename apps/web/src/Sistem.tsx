@@ -166,7 +166,7 @@ export function SistemPage({ user }: { user: User }) {
       </section>
     );
   }
-  const canManage = status.canManage && user.role === 'system_admin';
+  const canManage = status.canManage;
 
   return (
     <div className="system-page">
@@ -328,7 +328,7 @@ export function SistemPage({ user }: { user: User }) {
           ) : (
             <p className="panel-note">
               Anda melihat ringkasan saja. Backup, restore, dan pengaturan hanya
-              untuk Admin Sistem.
+              untuk Admin Sistem atau Admin Madrasah tingkat lembaga.
             </p>
           )}
         </section>
