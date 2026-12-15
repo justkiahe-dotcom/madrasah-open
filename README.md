@@ -382,6 +382,8 @@ dan pemberitahuan bila update tersedia.
 ### Backup
 
 - **Buat Backup Sekarang** membuat arsip `.mopen-backup` berisi seluruh
+  Backup membaca database dalam snapshot konsisten dan backup/restore
+  dikunci agar tidak berjalan bersamaan.
   database (ekspor logis per tabel) dan berkas unggahan, lengkap dengan
   manifest dan checksum SHA-256. Sesi login dan antrean WhatsApp sengaja
   tidak ikut (keamanan; pesan lama tidak terkirim ulang setelah restore).
