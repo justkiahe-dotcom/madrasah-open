@@ -12,8 +12,8 @@ Baru pertama kali melihat Madrasah Open? Baca
 **[Panduan Pengguna](docs/panduan-pengguna.md)** — urutan mencoba 30 menit,
 penjelasan tiap menu untuk operator, guru, dan orang tua, lengkap dengan
 tangkapan layar asli aplikasi. Mau memasang? Tonton
-**[video tutorial instalasi](docs/assets/tutorial-instalasi.mp4)** (2 menit
-21 detik), dari syarat server sampai aplikasi berjalan.
+**[video tutorial instalasi](https://justkiahe-dotcom.github.io/madrasah-open/tutorial-instalasi.html)**
+(2 menit 21 detik), dari syarat server sampai aplikasi berjalan.
 
 ## Tampilan aplikasi
 
