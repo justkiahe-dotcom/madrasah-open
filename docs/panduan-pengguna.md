@@ -31,6 +31,19 @@ komputer dan di bagian bawah pada HP.
 
 ![Dashboard](assets/02-dashboard.jpg)
 
+Dashboard membuka dengan catatan hari ini: angka siswa, kehadiran, jurnal,
+dan tugas dalam strip ledger, jadwal yang berlangsung, serta panel
+**Perlu dikerjakan** berisi pekerjaan yang menunggu Anda (tugas belum
+dinilai, izin menunggu persetujuan, jurnal belum terisi, notifikasi gagal)
+sesuai peran. Angka yang sama tampil sebagai penanda di menu.
+
+Untuk menemukan apa pun dengan cepat, tekan **Ctrl+K** (atau tombol Cari):
+ketik nama siswa, guru, rombel, mata pelajaran, pengumuman, atau menu,
+lalu pilih dengan tombol panah dan Enter. Pencarian melintasi unit
+MI/MTs/MA dan hanya menampilkan data yang menjadi hak peran Anda.
+
+![Pencarian global Ctrl+K](assets/23-pencarian.jpg)
+
 Dua pemilih penting di bagian atas layar:
 
 1. **Unit madrasah (MI / MTs / MA)** — mengganti jenjang yang sedang

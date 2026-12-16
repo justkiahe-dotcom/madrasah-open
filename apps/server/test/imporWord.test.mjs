@@ -587,7 +587,7 @@ test('soal hasil impor Word bisa dipakai CBT sampai dinilai', async () => {
   assert.equal(submitted.body.scorePoints, submitted.body.maxPoints);
 });
 
-test('versi aplikasi 1.1.0', async () => {
+test('versi aplikasi 1.2.0', async () => {
   const info = await api('/api/info');
-  assert.equal(info.body.version, '1.1.0');
+  assert.equal(info.body.version, '1.2.0');
 });

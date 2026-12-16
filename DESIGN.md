@@ -1,40 +1,54 @@
-# Arah Desain Madrasah Open
+# Arah Desain Madrasah Open — Arsip Madrasah
 
-Reading this as: aplikasi kerja harian madrasah untuk operator, guru, siswa,
-dan orang tua, dengan bahasa visual zamrud dan emas yang tenang dan premium,
-dial ENERGY 1 / RHYTHM 2 / MOTION 1.
+Reading this as: buku induk madrasah yang hidup di layar. Aplikasi kerja
+harian operator, guru, siswa, dan orang tua dengan bahasa visual editorial
+ledger: kertas hangat, garis buku, serif tegas, zamrud dan emas.
+Dial ENERGY 1 / RHYTHM 2 / MOTION 1.
+
+Dipilih pengguna 16 Desember 2026 dari tiga arah mockup (A Arsip Madrasah,
+B Ruang Guru Modern, C Qalam Malam). Dari B hanya dipinjam pencarian global
+Ctrl+K, panel "Perlu dikerjakan", dan efisiensi tabel.
 
 ## Identitas
 
-- Hijau zamrud dalam adalah warna utama karena identitas madrasah dan rasa
-  tenang untuk aplikasi yang dibuka setiap hari.
-- Emas adalah aksen tunggal. Dipakai pada tanda merek, unit aktif, dan garis
-  penanda halaman aktif. Tidak dipakai sebagai hiasan di semua kartu.
-- Latar kertas hangat membedakan Madrasah Open dari dashboard abu-abu generik
-  dan membuat tabel panjang nyaman dibaca.
-- Motif identitasnya garis emas tipis dan bidang zamrud rata, bukan orb,
-  gradien melayang, atau kaca buram.
-- Tipografi memakai font sistem perangkat karena aplikasi dipasang sendiri
-  di server madrasah dan harus tetap cepat tanpa aset font eksternal.
+- Masthead ledger: tanda lengkung mihrab + nama madrasah, tanggal dan
+  semester sebagai eyebrow, sapaan serif besar di dashboard, judul halaman
+  serif + breadcrumb di halaman lain. Garis bawah ganda seperti kepala buku
+  induk.
+- Menu samping adalah indeks buku: nomor Romawi berurutan sesuai hak peran,
+  grup eyebrow huruf kapital berjarak, halaman aktif bidang zamrud teks
+  kertas, angka kebutuhan tindakan dari data nyata.
+- Angka ringkasan adalah strip ledger bergaris, bukan kartu statistik
+  seragam. Kehadiran digambar sebagai lengkung mihrab yang terisi.
+- Kertas hangat `#efe7d7`, tinta `#1e2a23`, zamrud `#234233`, emas
+  `#8a6420`, garis `#d8cbb0`. Mode gelap hijau malam yang sama premiumnya.
+- Tipografi lokal (tanpa aset eksternal, aman self-hosted/offline):
+  Fraunces untuk judul dan angka, Source Sans 3 untuk teks kerja, Amiri
+  untuk aksen Arab pada tanda mihrab.
+- Tanpa gradien generik, glassmorphism, orb, atau kartu seragam. Bayangan
+  hanya untuk elemen melayang (dialog pencarian, sheet menu HP).
 
 ## Aturan tampilan
 
-- Satu titik fokus per layar: pekerjaan pengguna, bukan slogan produk.
-- Kartu hanya untuk kelompok yang benar-benar terpisah. Ringkasan angka
-  memakai satu strip terbagi, bukan empat kartu seragam berikon kotak.
-- Bayangan hanya untuk elemen melayang seperti dialog dan navigasi bawah HP.
-  Kartu isi rata dengan garis batas.
-- Radius kecil dan konsisten: kontrol 10px, kartu 12px, dialog 16px.
-  Bentuk kapsul hanya untuk label status yang memang status.
-- Gerak hanya hover dan fokus. Tidak ada animasi berulang.
-- Menu samping dikelompokkan menurut pekerjaan: Utama, Akademik,
-  Pembelajaran, Laporan, Sistem.
-- Setiap halaman data langsung ke isi dan aksi utama, terutama di HP.
-- Keadaan kosong menyebut sebabnya dan memberi aksi yang mengisinya.
-- Kontras teks memenuhi WCAG AA, fokus keyboard terlihat, target sentuh
-  minimal 44px, dan gerak berhenti pada prefers-reduced-motion.
+- Satu titik fokus per layar: pekerjaan hari ini, bukan slogan produk.
+- Panel "Perlu dikerjakan" dan badge menu selalu dari data nyata sesuai
+  hak peran (tugas belum dinilai, izin menunggu, jurnal belum terisi,
+  notifikasi gagal, pengumuman penting). Kosong dinyatakan jujur.
+- Pencarian global Ctrl/Cmd+K lintas unit: menu sesuai peran, siswa, guru,
+  rombel, mata pelajaran, pengumuman sesuai hak; keyboard penuh
+  (panah, Enter, Esc); klik hasil berpindah halaman dan unit.
+- Tabel rapat efisien, kepala halaman ringkas, aksi utama jelas. Halaman
+  data PC lega scroll penuh; HP navigasi bawah + sheet menu indeks Romawi,
+  tabel bisa digeser, label tidak overflow.
+- Keadaan kosong menyebut sebabnya dan aksi utamanya tetap tampil
+  (Tambah/Impor tidak hilang saat data kosong).
+- Kontras teks WCAG AA di terang dan gelap, fokus keyboard terlihat,
+  target sentuh memadai, gerak berhenti pada prefers-reduced-motion.
+- Radius kecil (3–4px) seperti cetakan ledger; kapsul hanya untuk badge
+  angka dan label status yang memang status.
 
-Audit antislop-ui 15 Desember 2026 menjadi dasar aturan ini: hero slogan
-di dashboard, orb radial, kapsul status, kartu statistik seragam, dan
-sidebar datar dihapus atau dirapikan. Tanda pisah panjang dalam Bahasa
-Indonesia dipertahankan sebagai tanda baca yang sah, bukan pola slop.
+Audit antislop-ui 15 Desember 2026 (v1.1.0) menghapus hero slogan, orb,
+kapsul status, dan kartu seragam. Redesign Arsip Madrasah 16 Desember 2026
+(v1.2.0) memberi identitas editorial yang khas madrasah dan menaikkan
+kepadatan informasi. Tanda pisah panjang dalam Bahasa Indonesia
+dipertahankan sebagai tanda baca yang sah, bukan pola slop.

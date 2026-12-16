@@ -268,6 +268,7 @@ import {
   updateSystemSettings,
   type SystemContext,
 } from './system';
+import { actionSummary, globalSearch } from './search';
 
 const MIME_TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -477,6 +478,8 @@ export function createApp(config: Config, deps: AppDeps = {}): http.Server {
         const knownApi =
           pathname.startsWith('/api/auth/') ||
           pathname === '/api/dashboard' ||
+          pathname === '/api/search' ||
+          pathname === '/api/actions' ||
           pathname === '/api/units' ||
           /^\/api\/(units|students|teachers|classes|subjects)(\/|$)/.test(pathname) ||
           pathname.startsWith('/api/import/') ||
@@ -619,6 +622,16 @@ export function createApp(config: Config, deps: AppDeps = {}): http.Server {
             ...result,
             today: await dashboardToday(database, user, unitId, selectedSemester),
           });
+          return;
+        }
+
+        // --- Pencarian global & panel Perlu dikerjakan ---
+        if (pathname === '/api/search' && method === 'GET') {
+          sendJson(res, 200, await globalSearch(database, user, url));
+          return;
+        }
+        if (pathname === '/api/actions' && method === 'GET') {
+          sendJson(res, 200, await actionSummary(database, user, url));
           return;
         }
 
