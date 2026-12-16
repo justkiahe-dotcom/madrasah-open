@@ -351,6 +351,12 @@ Aplikasi dipasang di server/VPS madrasah sendiri dengan Docker. Satu server
 kecil cukup untuk satu madrasah; data anak tidak dikirim ke layanan pihak
 ketiga.
 
+**Bisa dipasang di shared hosting?**
+Shared hosting biasa yang hanya PHP/MySQL tidak bisa. Madrasah Open
+membutuhkan Docker, atau Node.js dan PostgreSQL yang berjalan terus.
+VPS 1–2 GB RAM sudah cukup untuk awal, dan pemasangannya memakai paket
+siap pasang tanpa perlu membangun frontend sendiri.
+
 **Bagaimana bila internet madrasah tidak stabil?**
 Absensi dan jurnal mutaba'ah dapat diisi tanpa jaringan dan terkirim saat
 jaringan kembali. Halaman dibuat ringan untuk HP dan hemat kuota.

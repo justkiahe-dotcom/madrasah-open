@@ -11,7 +11,9 @@ diperbolehkan (lihat [Lisensi](#lisensi)).
 Baru pertama kali melihat Madrasah Open? Baca
 **[Panduan Pengguna](docs/panduan-pengguna.md)** — urutan mencoba 30 menit,
 penjelasan tiap menu untuk operator, guru, dan orang tua, lengkap dengan
-tangkapan layar asli aplikasi.
+tangkapan layar asli aplikasi. Mau memasang? Tonton
+**[video tutorial instalasi](docs/assets/tutorial-instalasi.mp4)** (2 menit
+21 detik), dari syarat server sampai aplikasi berjalan.
 
 ## Tampilan aplikasi
 
@@ -435,6 +437,25 @@ dan trust-proxy, dan mengambil sertifikat HTTPS otomatis. Langkah lengkap,
 pemecahan masalah, dan uji beban lokal ada di
 [`docs/https-dan-uji-beban.md`](docs/https-dan-uji-beban.md). Aktifkan juga
 backup otomatis di menu **Sistem & Backup** (lihat panduan di bawah).
+
+### Tanya jawab pemasangan
+
+**Bisa dipasang di shared hosting?**
+Shared hosting biasa yang hanya menyediakan PHP dan MySQL tidak bisa.
+Madrasah Open membutuhkan Docker, atau Node.js 22+ yang berjalan terus
+dengan PostgreSQL, penyimpanan berkas unggahan/backup, dan proses latar
+untuk notifikasi serta backup terjadwal. Pemasangan resminya di VPS atau
+server madrasah sendiri memakai Docker; kebutuhannya ringan, VPS 1–2 GB
+RAM cukup untuk pemakaian awal. Bila paket hosting yang sudah dimiliki
+menyediakan Docker, atau Node.js dan PostgreSQL, aplikasi bisa dipasang
+di sana — periksa fitur paketnya dulu.
+
+**Muncul pesan frontend belum ter-build?**
+Itu terjadi pada pemasangan manual tanpa Docker yang belum menjalankan
+`npm run build`. Cara paling mudah: pakai paket siap pasang di atas
+(`docker compose pull` lalu `docker compose up -d`), frontend sudah
+termasuk di dalam image. Bila tetap manual, jalankan `npm ci` lalu
+`npm run build` sebelum menjalankan server.
 
 ## Backup, restore, dan update (menu Sistem & Backup)
 
