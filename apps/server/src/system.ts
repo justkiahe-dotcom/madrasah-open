@@ -1542,8 +1542,8 @@ export async function systemStatus(db: Db, user: CurrentUser, ctx: SystemContext
       steps: [
         'Buat backup dulu dari halaman ini, lalu unduh dan simpan di tempat aman (di luar server).',
         'Masuk ke server (SSH), lalu masuk folder madrasah-open.',
-        'Jalankan: ./update.sh  (skrip membuat backup pengaman, mengambil kode terbaru, membangun ulang, dan memeriksa kesehatan aplikasi).',
-        'Bila tidak memakai skrip: git pull lalu docker compose up -d --build.',
+        'Jalankan: ./update.sh  (skrip mengingatkan backup, menarik image siap pasang terbaru, dan memeriksa kesehatan aplikasi).',
+        'Bila tidak memakai skrip: docker compose pull lalu docker compose up -d.',
         'Buka aplikasi dan periksa versi di halaman Sistem. Migrasi database berjalan otomatis saat aplikasi start.',
         'Bila ada masalah: docker compose logs app untuk melihat sebabnya; data bisa dipulihkan dari backup pengaman lewat halaman ini.',
       ],

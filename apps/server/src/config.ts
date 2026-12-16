@@ -2,7 +2,7 @@ import path from 'node:path';
 
 export const APP_NAME = 'madrasah-open';
 export const APP_DISPLAY_NAME = 'Madrasah Open';
-export const APP_VERSION = '1.2.0';
+export const APP_VERSION = '1.2.1';
 
 export interface Config {
   host: string;

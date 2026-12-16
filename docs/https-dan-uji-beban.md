@@ -27,7 +27,8 @@ DOMAIN=lms.madrasah.sch.id
 Lalu jalankan:
 
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.https.yml up -d --build
+docker compose -f docker-compose.yml -f docker-compose.https.yml pull
+docker compose -f docker-compose.yml -f docker-compose.https.yml up -d
 ```
 
 Buka `https://lms.madrasah.sch.id`. Paket HTTPS otomatis mengaktifkan

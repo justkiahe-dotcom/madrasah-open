@@ -5,8 +5,11 @@
 # sedang jalan TIDAK bisa dilakukan skrip ini tanpa login admin, jadi
 # skrip berhenti dan mengingatkan bila belum ada backup hari ini di
 # volume, kecuali operator menegaskan dengan --sudah-backup.
-# Lalu: git pull -> docker compose up -d --build -> tunggu /health ->
-# tampilkan versi. Migrasi database berjalan otomatis saat aplikasi start.
+# Lalu: (git pull bila folder ini clone git, untuk menyegarkan berkas
+# compose) -> docker compose pull image siap pasang dari GHCR ->
+# docker compose up -d -> tunggu /health -> tampilkan versi.
+# Tidak ada build frontend di server. Migrasi database berjalan
+# otomatis saat aplikasi start.
 #
 # Pemakaian: ./update.sh [--sudah-backup]
 set -euo pipefail
@@ -24,10 +27,8 @@ if [ ! -f .env ]; then
   echo "Berkas .env tidak ditemukan. Jalankan skrip ini di folder pemasangan Madrasah Open." >&2
   exit 1
 fi
-if [ ! -d .git ]; then
-  echo "Folder ini bukan clone git. Update manual: unduh kode terbaru lalu docker compose up -d --build." >&2
-  exit 1
-fi
+# Folder pemasangan boleh hanya berisi docker-compose.yml + .env
+# (tanpa clone git): update tetap jalan dengan menarik image terbaru.
 
 APP_PORT_VALUE="$(grep -E '^APP_PORT=' .env | tail -1 | cut -d= -f2 || true)"
 APP_PORT_VALUE="${APP_PORT_VALUE:-3000}"
@@ -43,8 +44,10 @@ if [ "$SUDAH_BACKUP" -ne 1 ]; then
   fi
 fi
 
-echo "==> Mengambil kode terbaru (git pull)..."
-git pull --ff-only
+if [ -d .git ]; then
+  echo "==> Menyegarkan berkas pemasangan (git pull)..."
+  git pull --ff-only
+fi
 
 COMPOSE_ARGS=(-f docker-compose.yml)
 if grep -Eq '^DOMAIN=.+' .env && [ -f docker-compose.https.yml ]; then
@@ -52,8 +55,10 @@ if grep -Eq '^DOMAIN=.+' .env && [ -f docker-compose.https.yml ]; then
   echo "DOMAIN terdeteksi: update memakai paket HTTPS Caddy."
 fi
 
-echo "==> Membangun ulang dan menjalankan aplikasi..."
-docker compose "${COMPOSE_ARGS[@]}" up -d --build
+echo "==> Menarik image Madrasah Open terbaru (tanpa build)..."
+docker compose "${COMPOSE_ARGS[@]}" pull
+echo "==> Menjalankan aplikasi..."
+docker compose "${COMPOSE_ARGS[@]}" up -d
 
 echo "==> Menunggu aplikasi sehat di http://127.0.0.1:${APP_PORT_VALUE}/health ..."
 for i in $(seq 1 60); do

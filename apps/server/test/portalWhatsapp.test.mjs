@@ -902,8 +902,8 @@ test('daftar antrean admin: filter, statistik, dan guard', async () => {
   );
 });
 
-test('versi aplikasi 1.2.0', async () => {
+test('versi aplikasi 1.2.1', async () => {
   const info = await get('/api/info');
-  assert.equal(info.body.version, '1.2.0');
+  assert.equal(info.body.version, '1.2.1');
   assert.match(info.body.description, /MI, MTs, dan MA/);
 });

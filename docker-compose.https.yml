@@ -1,6 +1,7 @@
 # Paket HTTPS produksi: Caddy di depan aplikasi.
 # Pakai bersama berkas utama:
-#   docker compose -f docker-compose.yml -f docker-compose.https.yml up -d --build
+#   docker compose -f docker-compose.yml -f docker-compose.https.yml pull
+#   docker compose -f docker-compose.yml -f docker-compose.https.yml up -d
 # Isi DOMAIN di .env, misalnya DOMAIN=lms.madrasah.sch.id
 # DNS domain harus menunjuk ke server ini dan port 80/443 harus terbuka
 # agar Caddy bisa mengambil sertifikat HTTPS otomatis.

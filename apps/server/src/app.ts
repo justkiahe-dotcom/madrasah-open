@@ -288,6 +288,14 @@ export interface AppDeps {
   db?: Db | null;
 }
 
+export const WEB_NOT_BUILT_MESSAGE =
+  'Frontend (tampilan web) belum ter-build di server ini, jadi halaman ' +
+  'belum bisa dibuka. Cara paling mudah: pasang lewat Docker dengan ' +
+  'image siap pasang (docker compose pull && docker compose up -d), ' +
+  'tidak perlu build apa pun. Bila menjalankan manual tanpa Docker, ' +
+  'jalankan dulu npm ci lalu npm run build di folder madrasah-open, ' +
+  'kemudian nyalakan ulang server.';
+
 function serveStatic(config: Config, urlPath: string, res: http.ServerResponse): boolean {
   const indexFile = path.join(config.webDist, 'index.html');
   if (!fs.existsSync(indexFile)) return false;
@@ -1793,15 +1801,15 @@ export function createApp(config: Config, deps: AppDeps = {}): http.Server {
         throw new ApiError(404, 'not_found', 'Halaman tidak ditemukan.');
       }
 
-      if (method === 'GET' && serveStatic(config, pathname, res)) {
-        return;
+      if (method === 'GET') {
+        if (serveStatic(config, pathname, res)) return;
+        // Berkas build frontend tidak ada: ini bukan halaman yang salah,
+        // melainkan pemasangan manual yang belum menjalankan build.
+        // Beri arahan yang jelas, bukan 404 membingungkan.
+        throw new ApiError(503, 'web_not_built', WEB_NOT_BUILT_MESSAGE);
       }
 
-      throw new ApiError(
-        404,
-        'not_found',
-        'Halaman tidak ditemukan. Build web belum tersedia di server ini.',
-      );
+      throw new ApiError(404, 'not_found', 'Halaman tidak ditemukan.');
     } catch (error) {
       if (error instanceof ApiError) {
         if (!res.headersSent) sendError(res, error);

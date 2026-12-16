@@ -1,4 +1,6 @@
-import { createApp } from './app';
+import fs from 'node:fs';
+import path from 'node:path';
+import { createApp, WEB_NOT_BUILT_MESSAGE } from './app';
 import { APP_DISPLAY_NAME, APP_VERSION, loadConfig } from './config';
 import { closePool, createPgDb, getPool } from './db';
 import { processOutbox } from './notifications';
@@ -80,6 +82,10 @@ async function main(): Promise<void> {
     systemTimer = setInterval(tick, 60000);
     systemTimer.unref();
     void tick();
+  }
+
+  if (!fs.existsSync(path.join(config.webDist, 'index.html'))) {
+    console.warn(`PERINGATAN: ${WEB_NOT_BUILT_MESSAGE}`);
   }
 
   const server = createApp(config);

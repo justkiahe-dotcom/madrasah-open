@@ -1,0 +1,10 @@
+# Override untuk yang mau membangun image dari kode sumber sendiri,
+# misalnya pengembang atau madrasah yang mengubah kode.
+# Pemasangan biasa TIDAK memakai berkas ini: docker-compose.yml sudah
+# menarik image siap pasang dari GHCR.
+#
+#   docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
+services:
+  app:
+    build: .
+    image: madrasah-open:local

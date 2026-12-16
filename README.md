@@ -340,21 +340,53 @@ terhadap bank ditandai dan secara bawaan dilewati. Format yang didukung:
 
 ## Cara pasang (Docker, untuk server madrasah)
 
-Syarat: server/VPS kecil dengan Docker dan Docker Compose.
+Syarat: server/VPS kecil dengan Docker dan Docker Compose. **Tidak perlu
+Node.js, npm, atau build frontend** — image aplikasi siap pasang
+(`ghcr.io/justkiahe-dotcom/madrasah-open`) ditarik langsung dari GitHub
+Container Registry.
+
+Cukup dua berkas: `docker-compose.yml` dan `.env.example`. Unduh keduanya
+ke folder kosong di server, atau clone repo ini bila lebih suka:
 
 ```bash
-git clone https://github.com/justkiahe-dotcom/madrasah-open.git
-cd madrasah-open
-cp .env.example .env
+mkdir madrasah-open && cd madrasah-open
+curl -O https://raw.githubusercontent.com/justkiahe-dotcom/madrasah-open/main/docker-compose.yml
+curl -o .env https://raw.githubusercontent.com/justkiahe-dotcom/madrasah-open/main/.env.example
 # Edit .env: ganti POSTGRES_PASSWORD dengan kata sandi acak yang kuat.
 # Isi juga NOTIFICATION_SECRET (string acak panjang, mis. hasil
 # `openssl rand -hex 32`) bila madrasah akan memakai gateway WhatsApp;
 # tanpa itu token gateway tidak bisa disimpan.
-docker compose up -d --build
+docker compose pull
+docker compose up -d
 ```
 
 Lalu buka `http://alamat-server:3000`. Server menjalankan migrasi database
 otomatis saat start.
+
+Versi image mengikuti tag `latest`. Untuk mengunci versi tertentu, isi
+`MADRASAH_IMAGE_TAG=1.2.1` di `.env` (atau versi lain yang tersedia),
+lalu `docker compose pull && docker compose up -d`.
+
+Yang mau membangun image dari kode sumber sendiri (misalnya mengubah kode)
+memakai override build:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
+```
+
+### Pasang manual tanpa Docker (pengembang)
+
+Butuh Node.js 22+ dan PostgreSQL. Frontend **wajib di-build dulu**;
+tanpa itu server menampilkan pesan bahwa frontend belum ter-build:
+
+```bash
+git clone https://github.com/justkiahe-dotcom/madrasah-open.git
+cd madrasah-open
+npm ci
+npm run build
+# Atur DATABASE_URL dan variabel lain, lalu jalankan server:
+node apps/server/dist/index.js
+```
 
 Untuk instalasi sungguhan, **jangan memakai seed demo**. Isi variabel
 `SETUP_*` di `.env` (lihat `.env.example`), lalu buat lembaga, unit pertama,
@@ -396,7 +428,8 @@ server produksi yang sudah berisi data asli.
 Untuk pemakaian sungguhan lewat internet, pakai paket HTTPS Caddy yang
 sudah disediakan: isi `DOMAIN` di `.env`, arahkan DNS ke server, buka
 port 80/443, lalu jalankan
-`docker compose -f docker-compose.yml -f docker-compose.https.yml up -d --build`.
+`docker compose -f docker-compose.yml -f docker-compose.https.yml pull` lalu
+`docker compose -f docker-compose.yml -f docker-compose.https.yml up -d`.
 Paket itu mengikat aplikasi hanya ke localhost, mengaktifkan cookie aman
 dan trust-proxy, dan mengambil sertifikat HTTPS otomatis. Langkah lengkap,
 pemecahan masalah, dan uji beban lokal ada di
@@ -453,11 +486,13 @@ cd madrasah-open
 ./update.sh
 ```
 
-Skrip mengingatkan backup dulu, mengambil kode terbaru (`git pull`),
-membangun ulang (`docker compose up -d --build`), lalu menunggu aplikasi
-sehat. Migrasi database berjalan otomatis saat aplikasi start. Cara
-manual tanpa skrip: backup dari aplikasi, lalu
-`git pull && docker compose up -d --build`. Bila aplikasi tidak sehat,
+Skrip mengingatkan backup dulu, menarik image siap pasang terbaru
+(`docker compose pull`, tanpa build di server), menjalankan ulang
+aplikasi, lalu menunggu aplikasi sehat. Bila folder pemasangan adalah
+clone git, skrip juga menyegarkan berkas pemasangan dengan `git pull`.
+Migrasi database berjalan otomatis saat aplikasi start. Cara manual
+tanpa skrip: backup dari aplikasi, lalu
+`docker compose pull && docker compose up -d`. Bila aplikasi tidak sehat,
 lihat `docker compose logs app`; data bisa dipulihkan dari backup
 pengaman lewat menu Sistem & Backup → Restore.
 

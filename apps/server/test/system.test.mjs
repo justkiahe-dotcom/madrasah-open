@@ -155,7 +155,7 @@ test('guard role: kepala hanya-lihat, admin unit ditolak, admin lembaga boleh', 
   assert.equal(status.res.status, 200, JSON.stringify(status.body));
   assert.equal(status.body.canManage, false);
   assert.deepEqual(status.body.history, []);
-  assert.equal(status.body.version, '1.2.0');
+  assert.equal(status.body.version, '1.2.1');
 
   for (const cookie of [cookies.guru, cookies.adminMts]) {
     assert.equal((await get('/api/system/status', cookie)).res.status, 403);
@@ -211,7 +211,7 @@ test('buat backup, unduh, manifest+checksum benar', async () => {
   assert.equal(download.res.status, 200);
   state.archive = download.buffer;
   const parsed = parseBackupArchive(state.archive, '');
-  assert.equal(parsed.manifest.appVersion, '1.2.0');
+  assert.equal(parsed.manifest.appVersion, '1.2.1');
   assert.ok(parsed.manifest.excludedTables.includes('sessions'));
   assert.ok(parsed.files.has('uploads/2026/12/materi-contoh.txt'));
   const students = parsed.dumps.find((dump) => dump.name === 'students');
@@ -313,7 +313,7 @@ test('backup terenkripsi: kata sandi salah ditolak, benar bisa restore', async (
   );
   assert.throws(() => parseBackupArchive(download.buffer, ''), /terenkripsi/);
   const parsed = parseBackupArchive(download.buffer, 'kata-sandi-backup-123');
-  assert.equal(parsed.manifest.appVersion, '1.2.0');
+  assert.equal(parsed.manifest.appVersion, '1.2.1');
   state.encryptedArchive = download.buffer;
 });
 
@@ -421,7 +421,7 @@ test('cek update mock GitHub: release, main, dan gagal jaringan jujur', async ()
   assert.ok(status.body.updateGuide.steps.some((step) => step.includes('update.sh')));
 });
 
-test('hapus backup dan versi aplikasi 1.2.0', async () => {
+test('hapus backup dan versi aplikasi 1.2.1', async () => {
   const list = await get('/api/system/backups', cookies.admin);
   const target = list.body.data.find((item) => item.downloadable);
   assert.ok(target);
@@ -435,7 +435,7 @@ test('hapus backup dan versi aplikasi 1.2.0', async () => {
     404,
   );
   const info = await get('/api/info');
-  assert.equal(info.body.version, '1.2.0');
+  assert.equal(info.body.version, '1.2.1');
 });
 
 test('admin lembaga hasil setup bisa buat, unduh, atur, dan restore backup', async () => {

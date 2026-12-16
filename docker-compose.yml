@@ -1,8 +1,14 @@
 # Paket pemasangan untuk server madrasah: satu container aplikasi + PostgreSQL.
-# Salin .env.example menjadi .env dan ganti POSTGRES_PASSWORD sebelum menjalankan.
+# Image aplikasi siap pasang ditarik dari GHCR, jadi server madrasah tidak
+# perlu Node/npm dan tidak perlu build frontend.
+# Salin .env.example menjadi .env dan ganti POSTGRES_PASSWORD sebelum menjalankan:
+#   docker compose pull && docker compose up -d
+# Versi image bisa dikunci lewat MADRASAH_IMAGE_TAG di .env
+# (mis. 1.2.1); bawaan latest. Yang mau build dari kode sumber memakai
+# docker-compose.build.yml sebagai override.
 services:
   app:
-    build: .
+    image: ghcr.io/justkiahe-dotcom/madrasah-open:${MADRASAH_IMAGE_TAG:-latest}
     restart: unless-stopped
     environment:
       NODE_ENV: production
