@@ -1,0 +1,88 @@
+# Membangun installer Windows dari packaging/windows/ di runner Windows,
+# menjalankan tes skrip, dan mengunggah installer+checksum sebagai artefak.
+# Pada tag v*, artefak yang sama dilampirkan ke GitHub Release tag tersebut.
+# Berkas .exe tidak dicommit ke repo. Job build hanya membaca repo; hanya
+# job release (tag) yang diberi izin contents: write.
+name: Installer Windows Madrasah Open
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'packaging/windows/**'
+      - '.github/workflows/windows-installer.yml'
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Bangun installer Windows
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: packaging/windows
+    steps:
+      - name: Ambil source
+        uses: actions/checkout@v4
+
+      - name: Pasang Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Pasang Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Pasang NSIS
+        shell: pwsh
+        run: choco install nsis -y --no-progress
+
+      - name: Tes skrip PowerShell
+        shell: powershell
+        run: .\tests\Test-Scripts.ps1
+
+      - name: Bangun installer
+        shell: powershell
+        run: .\build.ps1
+
+      - name: Unggah artefak build
+        uses: actions/upload-artifact@v4
+        with:
+          name: madrasah-open-windows-installer
+          path: |
+            packaging/windows/dist/MadrasahOpen-*-Windows-x64-Setup.exe
+            packaging/windows/dist/PANDUAN-WINDOWS.md
+            packaging/windows/dist/SHA256SUMS.txt
+            packaging/windows/dist/LAPORAN-BUILD.json
+          if-no-files-found: error
+
+  release:
+    name: Lampirkan ke GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Unduh artefak build
+        uses: actions/download-artifact@v4
+        with:
+          name: madrasah-open-windows-installer
+          path: release-assets
+
+      - name: Buat atau perbarui release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+              --title "Madrasah Open $GITHUB_REF_NAME" \
+              --notes "Installer Windows lokal Madrasah Open. Baca PANDUAN-WINDOWS.md dan periksa SHA256SUMS.txt sebelum memasang."
+          gh release upload "$GITHUB_REF_NAME" release-assets/* \
+            --repo "$GITHUB_REPOSITORY" --clobber

@@ -340,6 +340,22 @@ terhadap bank ditandai dan secara bawaan dilewati. Format yang didukung:
 - Format `.doc` lama tidak didukung — simpan ulang sebagai `.docx`.
   Maksimal 500 soal per impor.
 
+## Cara pasang di Windows (PC madrasah, tanpa Docker)
+
+Untuk madrasah yang punya PC Windows tetapi tidak punya server/VPS:
+unduh gratis `MadrasahOpen-1.2.1-Windows-x64-Setup.exe`,
+`PANDUAN-WINDOWS.md`, dan `SHA256SUMS.txt` dari
+[GitHub Releases](https://github.com/justkiahe-dotcom/madrasah-open/releases),
+periksa SHA-256-nya, lalu jalankan installer sebagai Administrator di
+Windows 10/11 64-bit. Setup bisa memilih MI, MTs, dan MA sekaligus dalam
+satu yayasan. Aplikasi berjalan sebagai layanan Windows dan dibuka guru/
+siswa lewat WiFi/LAN madrasah yang sama; versi ini **tidak online dari
+rumah**. Data tersimpan di `C:\ProgramData\Madrasah Open` dan tidak
+dihapus saat uninstall. Installer belum ditandatangani digital, jadi
+Windows SmartScreen bisa menampilkan peringatan — baca panduan Windows-nya
+sebelum memilih **More info → Run anyway**. Source packaging ada di
+[`packaging/windows/`](packaging/windows/).
+
 ## Cara pasang (Docker, untuk server madrasah)
 
 Syarat: server/VPS kecil dengan Docker dan Docker Compose. **Tidak perlu

@@ -1,0 +1,27 @@
+Madrasah Open untuk Windows
+
+Madrasah Open adalah LMS berkode sumber terbuka dan gratis untuk madrasah
+MI, MTs, dan MA. Perangkat lunak ini tidak boleh dijual, termasuk memungut
+biaya lisensi, akses, atau langganan untuk perangkat lunak atau turunannya.
+Jasa pemasangan, pelatihan, dukungan, dan hosting berbayar diperbolehkan.
+
+Paket Windows ini membundel komponen pihak ketiga berikut:
+
+1. Node.js 22.23.5 LTS untuk Windows x64.
+   Lisensi Node.js dan komponennya disertakan di runtime\node\LICENSE.
+
+2. PostgreSQL 16.16-2 binaries untuk Windows x64 dari EnterpriseDB.
+   Lisensi PostgreSQL disertakan di runtime\postgres\LICENSE-POSTGRESQL.txt
+   dan berkas lisensi lain dari arsip resminya bila tersedia.
+
+3. NSSM 2.24-101 win64, pembungkus layanan Windows.
+   NSSM dinyatakan public domain oleh pembuatnya. README NSSM disertakan di
+   runtime\LICENSE-NSSM-README.txt.
+
+4. Dependensi JavaScript produksi aplikasi dari image resmi Madrasah Open
+   1.2.1. Lisensi tiap paket tetap mengikuti berkas LICENSE di folder paket
+   masing-masing di app\node_modules.
+
+Berkas installer ini belum ditandatangani digital. Unduh hanya dari
+GitHub Releases resmi Madrasah Open dan periksa SHA-256 yang diterbitkan
+bersama installer.
